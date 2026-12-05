@@ -96,6 +96,14 @@ class Environment:
         self.passenger_base_utility = float(getattr(config, "passenger_base_utility", 2.0))
         self.passenger_price_sensitivity = float(getattr(config, "passenger_price_sensitivity", 1.0))
         self.passenger_wait_sensitivity = float(getattr(config, "passenger_wait_sensitivity", 0.1))
+        # passenger tiers: M0 original (price-only elasticity -1, entry BR off), M1 logit (default when the
+        # entry mechanism is on), M2 anchor-calibrated logit: E[D] = mu0 * sigma(U/theta)/sigma(c/theta)
+        self.passenger_model = str(getattr(config, "passenger_model", None) or "M1")
+        if self.passenger_model not in ("M0", "M1", "M2"):
+            raise ValueError("passenger_model must be M0, M1 or M2")
+        self.anchor_c = float(getattr(config, "passenger_anchor_c", 1.0))
+        self.anchor_e = float(getattr(config, "passenger_anchor_e", -1.0))
+        self.anchor_p0 = float(getattr(config, "passenger_anchor_p0", 1.0))
 
         self._pending_passenger_stats = None
         self._pending_passenger_audit = None
@@ -145,6 +153,21 @@ class Environment:
             - self.passenger_price_sensitivity * np.asarray(price_multiplier)
             - self.passenger_wait_sensitivity * congestion ** 2
         )
+        extra = {}
+        if self.passenger_model == "M2":
+            utility = (self.anchor_c + self.anchor_slope * (self.anchor_p0 - np.asarray(price_multiplier))
+                       - self.passenger_wait_sensitivity * congestion ** 2)
+            multiplier = (self._sigmoid_probability(utility, self.beta_passenger)
+                          / float(self._sigmoid_probability(self.anchor_c, self.beta_passenger)))
+            extra["passenger_demand_multiplier"] = multiplier.astype(float)
+            return {
+                "waiting_by_origin": waiting_by_origin.astype(float),
+                "idle_supply": idle_supply.astype(float),
+                "congestion_proxy": congestion.astype(float),
+                "passenger_utility": utility.astype(float),
+                "passenger_enter_probability": np.minimum(multiplier, 1.0).astype(float),
+                **extra,
+            }
         return {
             "waiting_by_origin": waiting_by_origin.astype(float),
             "idle_supply": idle_supply.astype(float),
@@ -152,6 +175,12 @@ class Environment:
             "passenger_utility": utility.astype(float),
             "passenger_enter_probability": self._sigmoid_probability(utility, self.beta_passenger),
         }
+
+    @property
+    def anchor_slope(self):
+        """b = -e * theta_p / (p0 * (1 - sigma(c / theta_p)))  (about 3.72 for c = 1, e = -1, p0 = 1, theta_p = 1)."""
+        share = float(self._sigmoid_probability(self.anchor_c, self.beta_passenger))
+        return -self.anchor_e * self.beta_passenger / (self.anchor_p0 * (1.0 - share))
 
     def passenger_enter_probability(self, price_multiplier):
         return self._passenger_decision_context(price_multiplier)["passenger_enter_probability"]
@@ -161,7 +190,12 @@ class Environment:
         potential_demand = np.maximum(potential_demand, 0)
         potential_count = float(np.sum(potential_demand))
         context = self._passenger_decision_context(price_multiplier)
-        if self.use_passenger_entry_br:
+        if self.use_passenger_entry_br and self.passenger_model == "M2":
+            enter_prob = context["passenger_enter_probability"]
+            expected = potential_demand * context["passenger_demand_multiplier"][:, None]
+            base = np.floor(expected)
+            actual_demand = (base + self.passenger_rng.binomial(1, np.clip(expected - base, 0.0, 1.0))).astype(int)
+        elif self.use_passenger_entry_br:
             enter_prob = context["passenger_enter_probability"]
             actual_demand = self.passenger_rng.binomial(potential_demand, enter_prob[:, None])
         else:

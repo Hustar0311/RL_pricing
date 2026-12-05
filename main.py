@@ -30,6 +30,10 @@ def tag_float(value):
 def normalize_mechanism_flags(args):
     """Resolve the legacy all-on switch into two explicit mechanism flags."""
     legacy_all_on = bool(getattr(args, "use_bounded_rationality", False))
+    if getattr(args, "passenger_model", None) in ("M1", "M2"):
+        args.use_passenger_entry_br = True
+    elif getattr(args, "passenger_model", None) == "M0":
+        args.use_passenger_entry_br = False
     args.use_passenger_entry_br = bool(
         getattr(args, "use_passenger_entry_br", False) or legacy_all_on
     )
@@ -115,6 +119,7 @@ def write_metadata(args, result_folder):
             "passenger_base_utility": args.passenger_base_utility if args.use_passenger_entry_br else None,
             "passenger_price_sensitivity": args.passenger_price_sensitivity if args.use_passenger_entry_br else None,
             "passenger_wait_sensitivity": args.passenger_wait_sensitivity if args.use_passenger_entry_br else None,
+            "passenger_model": (args.passenger_model or "M1") if args.use_passenger_entry_br else "M0",
             "br_random_seed": (
                 args.br_random_seed if args.br_random_seed is not None else args.seed
             ) if mechanisms else None,
@@ -315,6 +320,11 @@ def get_arguments(argv):
                         help='enable only the passenger-entry bounded-rationality mechanism')
     parser.add_argument('--use_driver_online_br', action='store_true', default=False,
                         help='enable only the driver online/active-supply bounded-rationality mechanism')
+    parser.add_argument('--passenger_model', choices=['M0', 'M1', 'M2'], default=None,
+                        help='M0 original 1/p rule (passenger entry BR off), M1 logit, M2 anchor-calibrated logit')
+    parser.add_argument('--passenger_anchor_c', type=float, default=1.0)
+    parser.add_argument('--passenger_anchor_e', type=float, default=-1.0)
+    parser.add_argument('--passenger_anchor_p0', type=float, default=1.0)
     parser.add_argument('--beta_passenger', '--beta_c', dest='beta_passenger', type=float, default=1.0,
                         help='passenger bounded rationality scale; smaller values approach deterministic utility choice')
     parser.add_argument('--beta_driver', '--beta_a', dest='beta_driver', type=float, default=1.0,
@@ -425,6 +435,16 @@ if __name__ == '__main__':
     if args.action_mode == 'joint':
         settings_tag += '_joint_q{}_{}_f{}'.format(tag_float(args.compensation_min),
             tag_float(args.compensation_max), args.frequency)
+    if args.passenger_model == 'M2':
+        settings_tag += '_M2'
+    v2_tag = ''
+    if args.driver_decision_period != 1:
+        v2_tag += '_Td{}'.format(args.driver_decision_period)
+    if args.income_window != 30:
+        v2_tag += '_Tw{}'.format(args.income_window)
+    if args.loss_aversion != 1.0:
+        v2_tag += '_L{}_aR{}'.format(tag_float(args.loss_aversion), tag_float(args.reference_alpha))
+    settings_tag += v2_tag
     if args.deterministic:
         settings_tag += "_deterministic"
     hyperp_tag = str(args.batch_size) + "_" + str(args.actor_lr) + "_" + str(args.critic_lr) + "_" + str(args.kernel_size)
