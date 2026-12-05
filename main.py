@@ -11,6 +11,7 @@ import time
 import random
 import subprocess
 from economic_action import ActionSpec
+import driver_params
 from datetime import datetime
 import torch
 from torch.utils.tensorboard import SummaryWriter
@@ -124,6 +125,16 @@ def write_metadata(args, result_folder):
                 ]
                 if is_enabled
             } if mechanisms else None,
+        },
+        "driver_v2_parameters": {
+            "driver_decision_period": args.driver_decision_period,
+            "driver_busy_decision": args.driver_busy_decision,
+            "income_window": args.income_window,
+            "loss_aversion": args.loss_aversion,
+            "reference_alpha": args.reference_alpha,
+            "theta_d": args.beta_driver,
+            "run_class": args.run_class,
+            "driver_params_source": getattr(args, "driver_params_used", None),
         },
         "process_audit_enabled": bool(args.enable_process_audit),
         "event_order": [
@@ -278,6 +289,21 @@ def get_arguments(argv):
                         help='congestion coefficient in the passenger entry utility')
     parser.add_argument('--br_random_seed', type=int, default=None,
                         help='random seed for bounded rationality choices; defaults to --seed')
+    # V2 driver module (defaults reproduce V1 exactly)
+    parser.add_argument('--driver_decision_period', type=int, default=1,
+                        help='T_d in minutes: each driver decides once per period at a staggered phase (1 = every minute, V1)')
+    parser.add_argument('--driver_busy_decision', choices=['defer', 'skip'], default='defer',
+                        help='in-service vehicles: draw when the trip ends (defer) or lose the decision (skip)')
+    parser.add_argument('--income_window', type=int, default=30, help='T_omega, minutes of the driver income signal')
+    parser.add_argument('--loss_aversion', type=float, default=1.0, help='Lambda (1 = no reference dependence)')
+    parser.add_argument('--reference_alpha', type=float, default=0.0085, help='alpha_R per minute')
+    parser.add_argument('--driver_params_json', type=str, default=None,
+                        help='NYC driver parameter JSON; overrides beta_driver, Lambda, alpha_R, T_d')
+    parser.add_argument('--driver_params_scenario', type=str, default=None,
+                        help='scenario in the JSON: main, or e.g. Lambda=2.62, theta_d=0.09, theta_d=2.03, theta_d=4.24')
+    parser.add_argument('--run_class', choices=['smoke', 'check', 'formal'], default='smoke',
+                        help='formal batches (T2 onwards) refuse draft driver parameters')
+    parser.add_argument('--allow_draft_driver_params', action='store_true', default=False)
     parser.add_argument('--disable_process_audit', dest='enable_process_audit', action='store_false', default=True,
                         help='disable step/zone audit logs and sampled snapshots generated during test runs')
     parser.add_argument('--audit_sample_seed', type=int, default=2026,
@@ -295,6 +321,12 @@ def get_arguments(argv):
     parser.add_argument('--trace_only', action='store_true', default=False,
                         help='when existing test logs are present, rerun only the traced test without overwriting logs')
     args = normalize_mechanism_flags(parser.parse_args(argv))
+    try:
+        args.driver_params_used = driver_params.apply_to_args(args)
+    except (ValueError, KeyError, OSError) as exc:
+        parser.error(str(exc))
+    if args.driver_decision_period < 1 or args.income_window < 1:
+        parser.error('driver_decision_period and income_window must be >= 1')
     try:
         ActionSpec(1, args.action_mode, args.compensation_min, args.compensation_max)
     except ValueError as exc:
