@@ -3,7 +3,31 @@ import torch
 from collections import namedtuple, deque
 from random import sample
 #from lapsolver import solve_dense
-from scipy.optimize import linear_sum_assignment as solve_dense
+from scipy.optimize import linear_sum_assignment
+
+
+def solve_dense(costs):
+    """Max-cardinality, min-cost assignment on a matrix where NaN/inf = forbidden.
+
+    Replaces lapsolver.solve_dense (which masks NaN) on top of scipy.  NaN edges
+    become a big-M cost M = (max finite cost) * min(n, m) + 1, so the solver first
+    maximises the number of feasible pairs and then minimises total cost; pairs
+    that hit M are dropped.  Returns (row_ids, col_ids) with row_ids ascending.
+    """
+    costs = np.asarray(costs, dtype=float)
+    if costs.size == 0:
+        return np.empty(0, dtype=int), np.empty(0, dtype=int)
+    bad = ~np.isfinite(costs)
+    if not bad.any():
+        return linear_sum_assignment(costs)
+    good = ~bad
+    if not good.any():
+        return np.empty(0, dtype=int), np.empty(0, dtype=int)
+    big = max(float(costs[good].max()), 0.0) * min(costs.shape) + 1.0
+    filled = np.where(bad, big, costs)
+    rids, cids = linear_sum_assignment(filled)
+    keep = good[rids, cids]
+    return rids[keep], cids[keep]
 from pricer import TD3_MLP, TD3_CNN_deep, PPO_MLP, PPO_CNN_deep
 import pickle
 from economic_action import ActionSpec
