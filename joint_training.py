@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+import data_loading
 from joint_checkpoint import load_checkpoint, save_checkpoint
 from runner import (BR_LOG_COLUMNS, _accumulate_br_stats, _finalize_br_stats,
                     _prepare_demand_batch, _sample_poisson_counts, _zero_br_stats)
@@ -67,8 +68,8 @@ def train_joint(env, controller, rates, writer, args):
         history = pd.read_csv(previous).to_dict("records")
     previous_elapsed = history[-1]["elapsed_seconds"] if history else 0.0
     start_clock = time.perf_counter()
-    baseline = (1 - env.delta) * np.sum(rates * (env.alpha0 + env.alpha1 * env.travel_distance
-                    + env.beta1 * env.travel_time)[None], axis=(1, 2))
+    baseline = (1 - env.delta) * data_loading.weighted_series(rates, env.alpha0 + env.alpha1 * env.travel_distance
+                    + env.beta1 * env.travel_time)
     diagnostics = []
     for epoch in range(args.resume, args.n_epochs):
         epoch_clock = time.perf_counter()

@@ -12,6 +12,7 @@ import random
 import subprocess
 from economic_action import ActionSpec
 import driver_params
+import data_loading
 from datetime import datetime
 import torch
 from torch.utils.tensorboard import SummaryWriter
@@ -301,6 +302,8 @@ def get_arguments(argv):
                         help='NYC driver parameter JSON; overrides beta_driver, Lambda, alpha_R, T_d')
     parser.add_argument('--driver_params_scenario', type=str, default=None,
                         help='scenario in the JSON: main, or e.g. Lambda=2.62, theta_d=0.09, theta_d=2.03, theta_d=4.24')
+    parser.add_argument('--no_mmap_demand', dest='mmap_demand', action='store_false', default=True,
+                        help='load dd_train/dd_test fully into memory instead of memory mapping them')
     parser.add_argument('--run_class', choices=['smoke', 'check', 'formal'], default='smoke',
                         help='formal batches (T2 onwards) refuse draft driver parameters')
     parser.add_argument('--allow_draft_driver_params', action='store_true', default=False)
@@ -438,8 +441,9 @@ if __name__ == '__main__':
     td = np.load(os.path.join(args.data_folder, 'td.npy'))
     tt = np.load(os.path.join(args.data_folder, 'tt.npy'))
     vp = np.load(os.path.join(args.data_folder, 'vp.npy'))
-    dd_train = np.load(os.path.join(args.data_folder, 'dd_train.npy'))
-    dd_test = np.load(os.path.join(args.data_folder, 'dd_test.npy'))
+    dd_train = data_loading.load_demand(os.path.join(args.data_folder, 'dd_train.npy'), args.mmap_demand)
+    dd_test = data_loading.load_demand(os.path.join(args.data_folder, 'dd_test.npy'), args.mmap_demand)
+    demand_mean, demand_std = data_loading.mean_std_over_time(dd_train)
     permutation = np.load(os.path.join(args.data_folder, 'permutation.npy'))
     permutation2 = np.load(os.path.join(args.data_folder, 'permutation2.npy'))
     args.num_zone = td.shape[0]
@@ -458,7 +462,7 @@ if __name__ == '__main__':
                               stride=args.stride, pooling=args.pooling, device=args.device, writer=writer,
                               od_permutation=args.od_permutation, update_freq=args.frequency,
                               veh_num=len(vp), \
-                              demand_mean=np.mean(dd_train, axis=0), demand_std=np.std(dd_train, axis=0),
+                              demand_mean=demand_mean, demand_std=demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis = 0),
                               searching=args.searching,
                               position_encode=args.position_encode,
@@ -470,7 +474,7 @@ if __name__ == '__main__':
         controller = Platform(td, tt, args.num_zone, actor_lr=args.actor_lr, critic_lr=args.critic_lr, option='PPO_MLP',
                               device=args.device,
                               writer=writer, update_freq=args.frequency, veh_num=len(vp),
-                              demand_mean=np.mean(dd_train, axis=0), demand_std=np.std(dd_train, axis=0),
+                              demand_mean=demand_mean, demand_std=demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis=0),
                               searching=args.searching,
                               position_encode=args.position_encode,
@@ -484,7 +488,7 @@ if __name__ == '__main__':
                               stride=args.stride, pooling=args.pooling, device=args.device, writer=writer,
                               od_permutation=args.od_permutation, update_freq=args.frequency,
                               veh_num=len(vp), \
-                              demand_mean=np.mean(dd_train, axis=0), demand_std=np.std(dd_train, axis=0),
+                              demand_mean=demand_mean, demand_std=demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis = 0),
                               searching=args.searching,
                               position_encode=args.position_encode,
@@ -496,7 +500,7 @@ if __name__ == '__main__':
         controller = Platform(td, tt, args.num_zone, actor_lr=args.actor_lr, critic_lr=args.critic_lr, option='SAC_MLP',
                               device=args.device,
                               writer=writer, update_freq=args.frequency, veh_num=len(vp),
-                              demand_mean=np.mean(dd_train, axis=0), demand_std=np.std(dd_train, axis=0),
+                              demand_mean=demand_mean, demand_std=demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis=0),
                               searching=args.searching,
                               position_encode=args.position_encode,
@@ -509,7 +513,7 @@ if __name__ == '__main__':
                               permutation=permutation, permutation2=permutation2, kernel_size=args.kernel_size,
                               stride=args.stride, pooling = args.pooling, device=args.device, writer=writer,
                               od_permutation=args.od_permutation, update_freq = args.frequency, veh_num = len(vp),\
-                              demand_mean = np.mean(dd_train, axis = 0), demand_std = np.std(dd_train, axis = 0),
+                              demand_mean = demand_mean, demand_std = demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis=0),
                               searching = args.searching, policy_delay = args.policy_delay,
                               position_encode=args.position_encode,
@@ -520,7 +524,7 @@ if __name__ == '__main__':
     else:
         controller = Platform(td, tt, args.num_zone, actor_lr=args.actor_lr, critic_lr=args.critic_lr, device=args.device,
                               writer=writer, update_freq = args.frequency, veh_num= len(vp),
-                              demand_mean = np.mean(dd_train, axis = 0), demand_std = np.std(dd_train, axis = 0),
+                              demand_mean = demand_mean, demand_std = demand_std,
                               wage_mean=np.mean(vp, axis=0), wage_std=np.std(vp, axis=0),
                               searching = args.searching, policy_delay = args.policy_delay,
                               position_encode=args.position_encode,
@@ -536,8 +540,8 @@ if __name__ == '__main__':
         from joint_training import train_joint, evaluate_joint
         controller = Platform(td, tt, args.num_zone, option=args.pricing_alg,
             actor_lr=args.actor_lr, critic_lr=args.critic_lr, device=args.device, writer=writer,
-            update_freq=args.frequency, veh_num=len(vp), demand_mean=np.mean(dd_train, axis=0),
-            demand_std=np.std(dd_train, axis=0), wage_mean=np.mean(vp), wage_std=np.std(vp),
+            update_freq=args.frequency, veh_num=len(vp), demand_mean=demand_mean,
+            demand_std=demand_std, wage_mean=np.mean(vp), wage_std=np.std(vp),
             permutation=permutation, permutation2=permutation2, od_permutation=args.od_permutation,
             kernel_size=args.kernel_size, stride=args.stride, pooling=args.pooling,
             searching=args.searching, policy_delay=args.policy_delay, position_encode=args.position_encode,
@@ -576,9 +580,8 @@ if __name__ == '__main__':
             for i in range(args.resume):
                 controller.decay_searching_variance()
 
-        baseline = (1 - env.delta) * (env.alpha0 * np.sum(dd_train, axis=(1, 2)) + env.alpha1 * np.sum(
-            dd_train * td[None, :, :], axis=(1, 2)) + \
-                   env.beta1 * np.sum(dd_train * tt[None, :, :], axis=(1, 2)))
+        baseline = (1 - env.delta) * (env.alpha0 * data_loading.total_series(dd_train) + env.alpha1 * data_loading.weighted_series(
+            dd_train, td) + env.beta1 * data_loading.weighted_series(dd_train, tt))
         start_sync = safe_cuda_synchronize(args.device)
         train_start_time = datetime.now()
         train_start_counter = time.perf_counter()
