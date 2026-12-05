@@ -28,6 +28,9 @@ def economic_metrics(env, action):
     result.update(compensation_mean=float(action.compensation.mean()),
                   compensation_min=float(action.compensation.min()), compensation_max=float(action.compensation.max()),
                   driver_income_proxy=float(env.avg_profit))
+    if action.share is not None:
+        result.update(share_mean=float(action.share.mean()), share_min=float(action.share.min()),
+                      share_max=float(action.share.max()), reference_income=float(env.reference_income))
     return result
 
 
@@ -78,13 +81,14 @@ def train_joint(env, controller, rates, writer, args):
         active_total, learning_total = 0.0, 0.0
         economics = {key: 0.0 for key in ECONOMIC_TOTALS}
         compensation_sum, compensation_min, compensation_max = 0.0, float('inf'), 0.0
+        share_sum, share_min, share_max = 0.0, float('inf'), 0.0
         state = image = action_tensor = None
         interval_reward = 0.0
         decision_t = 0
         for t in range(len(rates)):
             absolute_t = epoch * len(rates) + t
             if t % args.frequency == 0:
-                state, image = controller.observe(env, args.od_permutation)
+                state, image = controller.observe(env, args.od_permutation, absolute_t)
                 action = controller.update_action(env, absolute_t, "train", args.od_permutation)
                 action_tensor = controller.prices.clone()
                 decision_t, interval_reward = absolute_t, 0.0
@@ -95,6 +99,10 @@ def train_joint(env, controller, rates, writer, args):
             compensation_sum += current_economics["compensation_mean"]
             compensation_min = min(compensation_min, current_economics["compensation_min"])
             compensation_max = max(compensation_max, current_economics["compensation_max"])
+            if "share_mean" in current_economics:
+                share_sum += current_economics["share_mean"]
+                share_min = min(share_min, current_economics["share_min"])
+                share_max = max(share_max, current_economics["share_max"])
             totals += np.asarray(outcome)
             active_total += env.active_veh
             _accumulate_br_stats(br_totals, env.get_last_step_stats())
@@ -106,7 +114,7 @@ def train_joint(env, controller, rates, writer, args):
                 terminal = last_step and env.active_veh == 0
                 if terminal:
                     env.reset()
-                next_state, next_image = controller.observe(env, args.od_permutation)
+                next_state, next_image = controller.observe(env, args.od_permutation, absolute_t + 1)
                 controller.buffer.push(state, image, action_tensor, next_state, next_image,
                     interval_reward, decision_t, absolute_t + 1, terminal)
                 if len(controller.buffer) >= args.batch_size:
@@ -122,6 +130,10 @@ def train_joint(env, controller, rates, writer, args):
         row.update(_finalize_br_stats(br_totals))
         row.update(economics, compensation_mean=compensation_sum/len(rates),
                    compensation_min=compensation_min, compensation_max=compensation_max)
+        if controller.action_spec.mode == "share":
+            row.update(share_mean=share_sum/len(rates), share_min=share_min, share_max=share_max)
+            if controller.pricer.kappa is not None:
+                row.update(kappa=float(controller.pricer.kappa.value.detach()))
         history.append(row)
         metrics = dict(controller.pricer.last_metrics)
         metrics.update(epoch=epoch, critic_updates=controller.pricer.critic_updates,
@@ -154,6 +166,7 @@ def evaluate_joint(env, controller, train_rates, test_rates, args):
         config.br_random_seed = (args.br_random_seed if args.br_random_seed is not None else args.seed) + repeat
         current = Environment(env.travel_distance, env.travel_time, env.veh_profiles, env.num_zone,
                               frequency=args.frequency, br_config=config)
+        controller.held_share = None
         _warmup(current, controller, train_rates, args, "test")
         rows = []
         action = None

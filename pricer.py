@@ -12,6 +12,41 @@ MAX_GRAD_NORM_ACTOR = 0.01
 MAX_GRAD_NORM_CRITIC = 0.1
 GAMMA = 0.99 # discounted infinite horizon
 
+class KappaParam(torch.nn.Module):
+    """State-independent learnable driver share of policy class P1 (in share units)."""
+    def __init__(self, init, lo, hi):
+        super().__init__()
+        self.value = torch.nn.Parameter(torch.tensor(float(init)))
+        self.lo, self.hi = float(lo), float(hi)
+
+    def normalized(self):
+        return 2.0 * (self.value - self.lo) / (self.hi - self.lo) - 1.0
+
+    @torch.no_grad()
+    def project(self):
+        self.value.clamp_(self.lo, self.hi)
+
+
+def configure_share_mode(pricer, num_zone, max_duration, action_mode, spec, share_period, kappa_init, kappa_lr):
+    """Sets the dimensions / kappa bookkeeping shared by the MLP and CNN TD3 pricers.
+
+    Returns (n_actor_out, n_critic_action, extra_state_dim)."""
+    pricer.share = action_mode == "share"
+    pricer.joint = action_mode in ("joint", "share")
+    pricer.share_period = max(int(share_period), 1)
+    pricer.num_price = num_zone
+    pricer.kappa = None
+    if not pricer.share:
+        n = num_zone * (2 if pricer.joint else 1)
+        return n, n, (num_zone * max_duration if pricer.joint else 0)
+    pricer.share_actor_dim = spec.share_actor_dim
+    if spec.share_policy == "P1":
+        pricer.kappa = KappaParam(kappa_init, spec.share_min, spec.share_max)
+        pricer.kappa_optim = Adam(pricer.kappa.parameters(), lr=kappa_lr)  # independent, never clipped
+    # state extras: share history / s_max (N x duration) + standardised R + update phase
+    return spec.actor_dimension, spec.dimension, num_zone * max_duration + 2
+
+
 # Actor Critic Pricer
 class Pricer:
     def __init__(self):
@@ -38,6 +73,8 @@ class Pricer:
         self.actor_target.cuda()
         self.critic.cuda()
         self.critic_target.cuda()
+        if getattr(self, "kappa", None) is not None:
+            self.kappa.cuda()
 
     def initialize(self, rng):
         self.actor.initialize(rng)
@@ -58,7 +95,7 @@ class Pricer:
             target_param.data.copy_(tau*local_param.data + (1.0-tau)*target_param.data)
 
     def random_action(self):
-        action = torch.rand((1,self.n_action))
+        action = torch.rand((1, getattr(self, "n_actor", self.n_action)))
         if getattr(self, "joint", False):
             action = action * 2 - 1
         return action
@@ -76,7 +113,9 @@ class Pricer:
             raise ValueError("joint mode requires a versioned joint checkpoint")
 
         device = next(self.actor.parameters()).device
-        for name in ["actor", "critic", "actor_target", "critic_target", "actor_optim", "critic_optim"]:
+        names = ["actor", "critic", "actor_target", "critic_target", "actor_optim", "critic_optim"]
+        names += ["kappa", "kappa_optim"] if getattr(self, "kappa", None) is not None else []
+        for name in names:
             value = torch.load('{}{}_{}.pkl'.format(output, name, epoch), map_location=device, weights_only=False)
             getattr(self, name).load_state_dict(value)
 
@@ -109,6 +148,9 @@ class Pricer:
             self.critic_optim.state_dict(),
             '{}critic_optim_{}.pkl'.format(output, epoch)
         )
+        if getattr(self, "kappa", None) is not None:
+            torch.save(self.kappa.state_dict(), '{}kappa_{}.pkl'.format(output, epoch))
+            torch.save(self.kappa_optim.state_dict(), '{}kappa_optim_{}.pkl'.format(output, epoch))
 
 class TD3(Pricer):
     def next_udpate_step(self, update_time):
@@ -131,9 +173,23 @@ class TD3(Pricer):
             state_batch, state2d_batch, action_batch, reward_batch, next_state_batch, next_state2d_batch, t_batch = batch
             next_t, terminal = t_batch + 1, 0.0
 
+        share = getattr(self, "share", False)
+        if share:
+            period, n_price = self.share_period, self.num_price
+            current_update = (t_batch % period == 0).float()
+            next_update = (next_t % period == 0).float()
+            width = self.share_actor_dim
+            held = action_batch[:, n_price:n_price + width]  # executed (held) share dims of this transition
+            kappa_now = None if self.kappa is None else self.kappa.normalized().detach().reshape(1, 1)
         with torch.no_grad():
             # noise = (torch.randn_like(action_batch) * self.policy_noise).clamp(-self.noise_clip, self.noise_clip)
             next_action = self.actor_target(next_state_batch, next_state2d_batch, next_t)
+            if share:
+                # two time scales: off update times the next share is the currently held one
+                next_action = torch.cat([next_action[:, :n_price],
+                                         next_update * next_action[:, n_price:] + (1.0 - next_update) * held], 1)
+                if kappa_now is not None:
+                    next_action = torch.cat([next_action, kappa_now.expand(next_action.size(0), 1)], 1)
             # Prepare for the target q batch
             target_Q1, target_Q2 = self.critic_target(next_state_batch, next_state2d_batch, next_action, next_t)
             target_q_batch = reward_batch + GAMMA * (1.0 - terminal) * torch.minimum(target_Q1, target_Q2)
@@ -162,6 +218,13 @@ class TD3(Pricer):
             # print(target_q_batch)
             # Actor update
             action = self.actor(state_batch, state2d_batch, t_batch)
+            if share:
+                # share dims only receive gradient at update times; elsewhere the held value is a constant
+                action = torch.cat([action[:, :n_price],
+                                    current_update * action[:, n_price:] + (1.0 - current_update) * held.detach()], 1)
+                if self.kappa is not None:
+                    action = torch.cat([action, self.kappa.normalized().reshape(1, 1).expand(action.size(0), 1)], 1)
+                    self.kappa_optim.zero_grad()
             # print(action)
             policy_loss = self.critic(state_batch, state2d_batch, action, t_batch)
             policy_loss = - policy_loss[0] #- policy_loss[1])
@@ -178,6 +241,10 @@ class TD3(Pricer):
             if not torch.isfinite(actor_norm):
                 raise FloatingPointError("non-finite TD3 actor gradient")
             self.actor_optim.step()
+            if share and self.kappa is not None:
+                self.kappa_optim.step()  # no gradient clipping for kappa
+                self.kappa.project()
+                self.last_metrics.update(kappa=float(self.kappa.value.detach()))
             self.last_metrics.update(policy_loss=float(policy_loss.detach()), actor_gradient_norm=float(actor_norm))
             self.update_time += 1
             self.policy_freq = iter + self.next_udpate_step(self.update_time) * update_freq
@@ -202,14 +269,14 @@ class TD3(Pricer):
 
 class TD3_MLP(TD3):
     def __init__(self, num_zone, max_waiting, max_duration, max_traveling, actor_lr = 0.0001, critic_lr = 0.001, writer = None, policy_delay = 30,
-                 position_encode = 32, forget = False, max_len = 10080, action_mode="price_only"):
+                 position_encode = 32, forget = False, max_len = 10080, action_mode="price_only",
+                 action_spec=None, share_period=30, kappa_init=0.75, kappa_lr=1e-2):
         
-        self.joint = action_mode == "joint"
         self.critic_updates, self.last_metrics = 0, {}
-        self.n_action = num_zone * (2 if self.joint else 1)
-        extra = num_zone * max_duration if self.joint else 0
-        self.actor = ActorMLP(num_zone, max_waiting, max_duration, max_traveling, [128, 128, self.n_action], n=position_encode, max_len=max_len, extra_state_dim=extra, bounded_output=self.joint)
-        self.actor_target = ActorMLP(num_zone, max_waiting, max_duration, max_traveling, [128, 128, self.n_action], n=position_encode, max_len=max_len, extra_state_dim=extra, bounded_output=self.joint)
+        self.n_actor, self.n_action, extra = configure_share_mode(
+            self, num_zone, max_duration, action_mode, action_spec, share_period, kappa_init, kappa_lr)
+        self.actor = ActorMLP(num_zone, max_waiting, max_duration, max_traveling, [128, 128, self.n_actor], n=position_encode, max_len=max_len, extra_state_dim=extra, bounded_output=self.joint)
+        self.actor_target = ActorMLP(num_zone, max_waiting, max_duration, max_traveling, [128, 128, self.n_actor], n=position_encode, max_len=max_len, extra_state_dim=extra, bounded_output=self.joint)
         self.actor_optim = Adam(self.actor.parameters(), lr=actor_lr)
 
         self.critic = TwinCriticMLP(num_zone, max_waiting, max_duration, max_traveling, [128, 128, 1], n=position_encode, max_len=max_len, extra_state_dim=extra, action_dim=self.n_action)
@@ -236,11 +303,11 @@ class TD3_MLP(TD3):
 
 class TD3_CNN_deep(TD3):
     def __init__(self, num_zone, max_duration, max_traveling, total_channel, kernel_size, stride, row_size, col_size, pooling, actor_lr = 0.0001,
-                 critic_lr = 0.001, writer = None, policy_delay = 30, position_encode = 32, forget = False, max_len = 10080, action_mode="price_only"):
-        self.joint = action_mode == "joint"
+                 critic_lr = 0.001, writer = None, policy_delay = 30, position_encode = 32, forget = False, max_len = 10080, action_mode="price_only",
+                 action_spec=None, share_period=30, kappa_init=0.75, kappa_lr=1e-2):
         self.critic_updates, self.last_metrics = 0, {}
-        self.n_action = num_zone * (2 if self.joint else 1)
-        extra = num_zone * max_duration if self.joint else 0
+        self.n_actor, self.n_action, extra = configure_share_mode(
+            self, num_zone, max_duration, action_mode, action_spec, share_period, kappa_init, kappa_lr)
         self.writer = writer
         self.actor = ActorCNN(row_size,\
             col_size, \
@@ -251,7 +318,7 @@ class TD3_CNN_deep(TD3):
             stride_size_conv=stride,\
             kernel_size_pool=pooling,\
             stride_size_pool=pooling,\
-            shapes = [128, 128, self.n_action], n = position_encode, max_len = max_len, bounded_output=self.joint)
+            shapes = [128, 128, self.n_actor], n = position_encode, max_len = max_len, bounded_output=self.joint)
         self.actor_target = ActorCNN(row_size,\
             col_size, \
             num_zone * (max_traveling + max_duration) + extra, \
@@ -261,7 +328,7 @@ class TD3_CNN_deep(TD3):
             stride_size_conv=stride,\
             kernel_size_pool=pooling,\
             stride_size_pool=pooling,\
-            shapes = [128, 128, self.n_action], n = position_encode, max_len = max_len, bounded_output=self.joint)
+            shapes = [128, 128, self.n_actor], n = position_encode, max_len = max_len, bounded_output=self.joint)
         self.actor_optim  = Adam(self.actor.parameters(), lr=actor_lr)
 
         self.critic = TwinCriticCNN(row_size,\

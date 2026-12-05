@@ -42,12 +42,20 @@ class Platform:
         kernel_size = 3, stride = 1, pooling = 2, device = 'cpu', actor_lr=0.0001, critic_lr=0.001, update_freq = 1, writer = None, od_permutation = True,
         veh_num = 1, demand_mean = None, demand_std = None, wage_mean = None, wage_std = None, searching = 'Gaussian', policy_delay = 30, position_encode = 64,
                   auto_correlation = False, forget = False, T_train = 10080,
-                  action_mode="price_only", compensation_min=0.5, compensation_max=2.0):
-        self.action_spec = ActionSpec(num_zone, action_mode, compensation_min, compensation_max)
-        if action_mode == "joint" and option not in {"TD3_MLP", "TD3_CNN"}:
+                  action_mode="price_only", compensation_min=0.5, compensation_max=2.0,
+                  action_spec=None, share_period=30, kappa_init=0.75, kappa_lr=1e-2):
+        self.action_spec = action_spec if action_spec is not None else ActionSpec(
+            num_zone, action_mode, compensation_min, compensation_max)
+        if action_mode in ("joint", "share") and option not in {"TD3_MLP", "TD3_CNN"}:
             raise ValueError("joint actions require TD3_MLP or TD3_CNN")
+        if action_mode == "share" and (self.action_spec.mode != "share" or self.action_spec.num_zone != num_zone):
+            raise ValueError("share mode needs an ActionSpec(mode='share') for the same number of zones")
         self.num_zone = num_zone
-        self.history_duration = max_waiting if action_mode == "joint" else max(max_waiting // update_freq, 1)
+        self.share_period = max(int(share_period), 1)
+        self.held_share = None  # executed normalised share dims, held between share update times
+        self.history_duration = max_waiting if action_mode in ("joint", "share") else max(max_waiting // update_freq, 1)
+        share_kwargs = dict(action_spec=self.action_spec, share_period=share_period,
+                            kappa_init=kappa_init, kappa_lr=kappa_lr) if action_mode == "share" else {}
         self.veh_num = veh_num
         if demand_mean is not None:
             self.demand_mean = demand_mean
@@ -97,23 +105,23 @@ class Platform:
                                            kernel_size, stride, max(permutation[0])+1, \
                                        max(permutation[1])+1, pooling = pooling, actor_lr = actor_lr, critic_lr = critic_lr,
                                        writer = writer, policy_delay = policy_delay, position_encode = position_encode, forget = forget,\
-                                        max_len = T_train, action_mode=action_mode)
+                                        max_len = T_train, action_mode=action_mode, **share_kwargs)
             else:
                 self.pricer = TD3_CNN_deep(num_zone, self.history_duration, max_step + 1, max_waiting, \
                                            kernel_size, stride, num_zone, num_zone, \
                                        pooling = pooling, actor_lr = actor_lr, critic_lr = critic_lr,
                                        writer = writer, policy_delay = policy_delay, position_encode = position_encode, forget = forget,\
-                                           max_len = T_train, action_mode=action_mode)
+                                           max_len = T_train, action_mode=action_mode, **share_kwargs)
         else:
             self.pricer = TD3_MLP(num_zone, max_waiting, self.history_duration, max_step + 1, actor_lr = actor_lr, critic_lr = critic_lr,
                                    writer = writer, policy_delay = policy_delay, position_encode = position_encode, forget = forget,\
-                                  max_len = T_train, action_mode=action_mode)
+                                  max_len = T_train, action_mode=action_mode, **share_kwargs)
         print(option)
         if option.startswith('TD3'):
             self.buffer = Memory(size = (10*T_train)//update_freq, device=device)
         else:
             self.buffer = Memory(size = T_train//update_freq * 2, device=device)
-        if action_mode == "joint":
+        if action_mode in ("joint", "share"):
             self.buffer = JointMemory(max(10, (10*T_train)//update_freq), self.action_spec.dimension, device)
 
         self.prices = torch.zeros((1, self.action_spec.dimension))
@@ -129,7 +137,7 @@ class Platform:
         self.epsilon_min = 0.1
 
         if self.auto_correlation:
-            self.noise = torch.zeros((10, self.action_spec.dimension))
+            self.noise = torch.zeros((10, getattr(self.action_spec, "actor_dimension", self.action_spec.dimension)))
 
         # For PPO
         self.action_std = 0.5
@@ -148,7 +156,10 @@ class Platform:
         self.searching = searching
         self.pricer.action_spec = self.action_spec
 
-    def observe(self, env, od_permutation=True):
+    def is_share_update(self, t):
+        return self.action_spec.mode != "share" or int(t) % self.share_period == 0
+
+    def observe(self, env, od_permutation=True, t=0):
         """One state builder for joint inference and both sides of replay."""
         duration = self.history_duration
         counts, vehicles, ongoing, prices, income, zones = self.preprocess(
@@ -161,6 +172,12 @@ class Platform:
             q = (np.log(q) - np.log(self.action_spec.compensation_min)) / (
                 np.log(self.action_spec.compensation_max) - np.log(self.action_spec.compensation_min))
             parts.append(q.flatten())
+        if self.action_spec.mode == "share":
+            spec = self.action_spec
+            share_history = env.delta * env.compensation_multipliers[:duration] / env.pricing_multipliers[:duration]
+            reference = (env.reference_income - self.wage_mean) / self.wage_std
+            parts.append((share_history / spec.share_max).flatten())
+            parts.append(np.array([reference, (int(t) % self.share_period) / self.share_period]))
         if self.option.endswith("CNN"):
             state2d = torch.as_tensor(counts, dtype=torch.float32)
             if od_permutation:
@@ -175,6 +192,8 @@ class Platform:
         return state, state2d
 
     def update_action(self, env, t, mode, od_permutation=True):
+        if self.action_spec.mode == "share":
+            return self._update_share_action(env, t, mode, od_permutation)
         if self.action_spec.mode != "joint":
             raise ValueError("use update_price for legacy price-only control")
         state, state2d = self.observe(env, od_permutation)
@@ -197,6 +216,39 @@ class Platform:
             self.prices = action.clamp(-1, 1).detach().clone()
         return self.action_spec.decode(self.prices.numpy())
         
+    def _update_share_action(self, env, t, mode, od_permutation):
+        """Price every call; the share dims are replaced by the held value off update times.
+
+        Exploration noise reaches the share dims only at update times, price noise every call."""
+        spec = self.action_spec
+        n_price, width = spec.num_zone, spec.share_actor_dim
+        state, state2d = self.observe(env, od_permutation, t)
+        with torch.no_grad():
+            action = self.pricer.select_action(state[None].to(self.device), state2d[None].to(self.device),
+                                               torch.tensor([[t]], device=self.device)).cpu()
+            update = self.held_share is None or self.is_share_update(t)
+            if mode == "train":
+                if self.searching != "Gaussian":
+                    raise ValueError("share mode supports Gaussian exploration only")
+                noise = torch.randn_like(action) * max(self.epsilon, self.epsilon_min)
+                if self.auto_correlation:
+                    self.noise[:-1] = self.noise[1:].clone()
+                    self.noise[-1] = noise[0] / np.sqrt(10)
+                    noise = self.noise.sum(0, keepdim=True)
+                if not update:
+                    noise[:, n_price:] = 0.0
+                action = action + noise
+            action = action.clamp(-1, 1)
+            if width:
+                if not update:
+                    action[:, n_price:] = self.held_share
+                self.held_share = action[:, n_price:].clone()
+            if self.pricer.kappa is not None:
+                kappa = self.pricer.kappa.normalized().detach().cpu().reshape(1, 1)
+                action = torch.cat([action, kappa], 1)
+            self.prices = action.detach().clone()
+        return spec.decode(self.prices.numpy())
+
     def update_price(self, pass_count, veh_count, ongoing_veh_count, avg_profit, zone_profits, price_multipliers,  \
                      t, mode, od_permutation = True,\
                      policy_constr = False, last_pricing = None): # price for trips departure from certain place

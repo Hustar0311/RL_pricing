@@ -145,8 +145,9 @@ def write_metadata(args, result_folder):
             "expire_and_enqueue_requests",
         ],
     }
-    spec = ActionSpec(getattr(args, "num_zone", 1), getattr(args, "action_mode", "price_only"),
-                      getattr(args, "compensation_min", 0.5), getattr(args, "compensation_max", 2.0))
+    spec = getattr(args, "action_spec", None) or ActionSpec(
+        getattr(args, "num_zone", 1), getattr(args, "action_mode", "price_only"),
+        getattr(args, "compensation_min", 0.5), getattr(args, "compensation_max", 2.0))
     metadata["action_space"] = spec.metadata()
     try:
         metadata["code_commit"] = subprocess.check_output(
@@ -211,11 +212,35 @@ def write_runtime_summary(result_dir, runtime_info, args):
         "enabled_mechanisms": enabled_mechanisms(args),
         "beta_passenger": args.beta_passenger if args.use_passenger_entry_br else None,
         "beta_driver": args.beta_driver if args.use_driver_online_br else None,
-        "action_space": ActionSpec(args.num_zone, args.action_mode, args.compensation_min, args.compensation_max).metadata(),
+        "action_space": (getattr(args, "action_spec", None) or ActionSpec(
+            args.num_zone, args.action_mode, args.compensation_min, args.compensation_max)).metadata(),
         **runtime_info,
     }
     with open(os.path.join(result_dir, "runtime_summary.json"), "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, ensure_ascii=False)
+
+def build_share_spec(args):
+    """ActionSpec for the V2 share mode from CLI arguments (needs args.num_zone)."""
+    groups = None
+    if args.share_groups:
+        groups = np.load(args.share_groups) if args.share_groups.endswith('.npy') else json.load(open(args.share_groups))
+        groups = tuple(int(g) for g in np.asarray(groups).reshape(-1))
+        if len(groups) != args.num_zone:
+            raise SystemExit('share_groups has {} entries for {} zones'.format(len(groups), args.num_zone))
+    price_center = share_center = None
+    if args.residual_start:
+        start = json.load(open(args.residual_start))
+        price_center, share_center = start['p_star'], start['s_star']
+        as_tuple = lambda v: tuple(float(x) for x in np.atleast_1d(v))
+        price_center, share_center = as_tuple(price_center), as_tuple(share_center)
+        if len(price_center) == 1:
+            price_center = price_center * args.num_zone
+        if len(share_center) == 1:
+            share_center = share_center * args.num_zone
+    return ActionSpec(args.num_zone, 'share', share_policy=args.share_policy, share_groups=groups,
+                      share_min=args.share_min, share_max=args.share_max,
+                      price_center=price_center, share_center=share_center)
+
 
 def get_arguments(argv):
     parser = argparse.ArgumentParser(description='SpatioTemporal Pricing')
@@ -239,8 +264,20 @@ def get_arguments(argv):
                         help='require deterministic PyTorch algorithms on the selected device')
     parser.add_argument('-f', '--frequency', type=int, default=1,
                         help='pricing freqency')  # update the price every minute
-    parser.add_argument('--action_mode', choices=['price_only', 'joint'], default='price_only',
-                        help='joint: TD3 controls passenger price and independent order compensation')
+    parser.add_argument('--action_mode', choices=['price_only', 'joint', 'share'], default='price_only',
+                        help='joint: TD3 controls passenger price and independent order compensation (q mode); '
+                             'share: V2 driver share s_j = clip(s_bar + Delta_g(j)) (P1 / P1.5 / P2)')
+    parser.add_argument('--share_policy', choices=['P1', 'P1.5', 'P2'], default='P2',
+                        help='share mode only (P0 is price_only): P1 kappa, P1.5 one global share, P2 K group offsets')
+    parser.add_argument('--share_groups', type=str, default=None,
+                        help='.npy/.json zone->group map for P2 (default: every zone its own group, K = N)')
+    parser.add_argument('--share_period', type=int, default=30, help='T_s: minutes between share updates (1 = every minute)')
+    parser.add_argument('--share_min', type=float, default=0.05)
+    parser.add_argument('--share_max', type=float, default=1.2)
+    parser.add_argument('--kappa_init', type=float, default=0.75)
+    parser.add_argument('--kappa_lr', type=float, default=1e-2, help='independent optimiser of the P1 scalar kappa (not clipped)')
+    parser.add_argument('--residual_start', type=str, default=None,
+                        help='JSON {"p_star": scalar|list, "s_star": scalar|list} enabling the residual form around a static optimum')
     parser.add_argument('--compensation_min', type=float, default=0.5)
     parser.add_argument('--compensation_max', type=float, default=2.0)
     parser.add_argument('-pc', '--policy_constr', action='store_true', default=False,
@@ -336,7 +373,12 @@ def get_arguments(argv):
         parser.error(str(exc))
     if args.frequency <= 0 or args.batch_size <= 0 or args.n_epochs <= 0 or args.resume < 0:
         parser.error('frequency, batch_size and n_epochs must be positive; resume must be nonnegative')
-    if args.action_mode == 'joint':
+    if args.action_mode == 'share':
+        if args.share_period < 1 or args.share_period % args.frequency != 0:
+            parser.error('share_period must be a positive multiple of frequency')
+        if args.searching != 'Gaussian':
+            parser.error('share mode supports Gaussian exploration only')
+    if args.action_mode in {'joint', 'share'}:
         if args.pricing_alg not in {'TD3_MLP', 'TD3_CNN'}:
             parser.error('joint actions require TD3_MLP or TD3_CNN')
         if args.policy_constr:
@@ -376,6 +418,10 @@ if __name__ == '__main__':
     settings_tag = args.pricing_alg + permutation_tag + constraint_tag + auto_tag + forget_tag + "_" +args.searching + "_" +\
                    str(args.policy_delay) +"_"+str(args.position_encode) + "_" + args.name
     settings_tag += bounded_rationality_tag(args)
+    if args.action_mode == 'share':
+        settings_tag += '_share{}_ts{}_f{}'.format(args.share_policy.replace('.', 'p'), args.share_period, args.frequency)
+        if args.residual_start:
+            settings_tag += '_res'
     if args.action_mode == 'joint':
         settings_tag += '_joint_q{}_{}_f{}'.format(tag_float(args.compensation_min),
             tag_float(args.compensation_max), args.frequency)
@@ -447,6 +493,8 @@ if __name__ == '__main__':
     permutation = np.load(os.path.join(args.data_folder, 'permutation.npy'))
     permutation2 = np.load(os.path.join(args.data_folder, 'permutation2.npy'))
     args.num_zone = td.shape[0]
+    if args.action_mode == 'share':
+        args.action_spec = build_share_spec(args)
     T_train = dd_train.shape[0]
     T_test = dd_test.shape[0]
     write_metadata(args, args.store_res_folder)
@@ -454,7 +502,7 @@ if __name__ == '__main__':
     # initialize environment
     if args.verbose:
         print("Initialize environment, vehicle num: " + str(len(vp)))
-    if args.action_mode == 'joint':
+    if args.action_mode in ('joint', 'share'):
         controller = None
     elif args.pricing_alg == 'PPO_CNN':
         controller = Platform(td, tt, args.num_zone, actor_lr=args.actor_lr, critic_lr=args.critic_lr, option='PPO_CNN',
@@ -535,7 +583,7 @@ if __name__ == '__main__':
 
     env = Environment(td, tt, vp, args.num_zone, frequency=args.frequency, br_config=args)
 
-    if args.action_mode == 'joint':
+    if args.action_mode in ('joint', 'share'):
         # This separate runner leaves legacy replay and decision scheduling intact.
         from joint_training import train_joint, evaluate_joint
         controller = Platform(td, tt, args.num_zone, option=args.pricing_alg,
@@ -546,7 +594,9 @@ if __name__ == '__main__':
             kernel_size=args.kernel_size, stride=args.stride, pooling=args.pooling,
             searching=args.searching, policy_delay=args.policy_delay, position_encode=args.position_encode,
             auto_correlation=args.auto_correlation, forget=args.forget, T_train=T_train,
-            action_mode='joint', compensation_min=args.compensation_min, compensation_max=args.compensation_max)
+            action_mode=args.action_mode, compensation_min=args.compensation_min, compensation_max=args.compensation_max,
+            action_spec=getattr(args, 'action_spec', None), share_period=args.share_period,
+            kappa_init=args.kappa_init, kappa_lr=args.kappa_lr)
         if is_train_mode:
             start_sync = safe_cuda_synchronize(args.device)
             start_time, start_counter = datetime.now(), time.perf_counter()

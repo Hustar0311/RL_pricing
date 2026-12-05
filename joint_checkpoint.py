@@ -9,7 +9,8 @@ import torch
 
 def contract(controller, args):
     keys = ["pricing_alg", "frequency", "position_encode", "od_permutation", "auto_correlation",
-            "searching", "policy_delay", "forget", "seed", "br_random_seed", "data_folder",
+            "searching", "policy_delay", "forget", "share_period", "share_policy", "kappa_lr", "driver_decision_period",
+            "income_window", "loss_aversion", "reference_alpha", "seed", "br_random_seed", "data_folder",
             "actor_lr", "critic_lr", "batch_size", "update_frequency", "kernel_size", "stride", "pooling",
             "use_passenger_entry_br", "use_driver_online_br",
             "beta_passenger", "beta_driver", "passenger_base_utility", "passenger_price_sensitivity",
@@ -23,9 +24,11 @@ def save_checkpoint(controller, env, args, epoch):
     payload = {
         "version": 1, "contract": contract(controller, args), "epoch": epoch,
         "models": {key: getattr(pricer, key).state_dict() for key in
-                   ["actor", "actor_target", "critic", "critic_target", "actor_optim", "critic_optim"]},
+                   ["actor", "actor_target", "critic", "critic_target", "actor_optim", "critic_optim"]
+                   + (["kappa", "kappa_optim"] if getattr(pricer, "kappa", None) is not None else [])},
         "learner": {key: getattr(pricer, key) for key in
                     ["update_time", "critic_updates", "policy_freq", "last_metrics"]},
+        "held_share": getattr(controller, "held_share", None),
         "epsilon": controller.epsilon, "noise": getattr(controller, "noise", None),
         "environment": env.__dict__, "replay": controller.buffer.memory,
         "rng": {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state(),
@@ -49,7 +52,8 @@ def load_checkpoint(controller, env, args, epoch, training=True):
         raise ValueError("checkpoint epoch does not match requested resume")
     controller.device = args.device
     controller.buffer.device = args.device
-    for name in ["actor", "actor_target", "critic", "critic_target"]:
+    for name in ["actor", "actor_target", "critic", "critic_target"] + (
+            ["kappa"] if getattr(controller.pricer, "kappa", None) is not None else []):
         getattr(controller.pricer, name).to(args.device)
     for key, value in payload["models"].items():
         if training or not key.endswith("optim"):
@@ -58,6 +62,7 @@ def load_checkpoint(controller, env, args, epoch, training=True):
         for key, value in payload["learner"].items():
             setattr(controller.pricer, key, value)
         controller.epsilon = payload["epsilon"]
+        controller.held_share = payload.get("held_share")
         if payload["noise"] is not None:
             controller.noise = payload["noise"]
         controller.buffer.memory = payload["replay"]
