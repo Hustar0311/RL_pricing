@@ -247,6 +247,42 @@ def build_share_spec(args):
                       price_center=price_center, share_center=share_center)
 
 
+def dry_run_report(args, run_folder, model_folder, res_folder):
+    """Validate everything a job needs without training; returns the process exit code."""
+    report = {"data_folder": args.data_folder, "problems": [], "paths": {
+        "runs": run_folder, "models": model_folder, "results": res_folder}}
+    for name in ('td', 'tt', 'vp', 'dd_train', 'dd_test', 'permutation', 'permutation2'):
+        path = os.path.join(args.data_folder, name + '.npy')
+        if not os.path.exists(path):
+            report["problems"].append("missing " + path)
+            continue
+        array = np.load(path, mmap_mode='r')
+        report.setdefault("arrays", {})[name] = {"shape": list(array.shape), "dtype": str(array.dtype)}
+    for folder in (run_folder, model_folder, res_folder):
+        parent = os.path.abspath(folder)
+        while not os.path.exists(parent):
+            parent = os.path.dirname(parent)
+        if not os.access(parent, os.W_OK):
+            report["problems"].append("not writable: " + parent)
+    if args.device == 'cuda' and not torch.cuda.is_available():
+        report["problems"].append("--device cuda requested but CUDA is not available")
+    if args.action_mode == 'share' and "arrays" in report and "td" in report["arrays"]:
+        args.num_zone = report["arrays"]["td"]["shape"][0]
+        try:
+            spec = build_share_spec(args)
+            report["action_space"] = spec.metadata()
+            if spec.n_groups > spec.num_zone:
+                report["problems"].append("more groups than zones")
+        except (SystemExit, ValueError, OSError) as exc:
+            report["problems"].append("share spec: {}".format(exc))
+    report["driver_params"] = getattr(args, "driver_params_used", None)
+    report["seed"] = args.seed
+    report["resume"] = args.resume
+    report["ok"] = not report["problems"]
+    print(json.dumps(report, indent=1, ensure_ascii=False, default=str))
+    return 0 if report["ok"] else 2
+
+
 def get_arguments(argv):
     parser = argparse.ArgumentParser(description='SpatioTemporal Pricing')
     # Simulation settings
@@ -354,6 +390,8 @@ def get_arguments(argv):
     parser.add_argument('--keep_checkpoints', type=int, default=0,
                         help='keep only the latest N epoch checkpoints (+ the validation-selected one); 0 keeps all')
     parser.add_argument('--eval_checkpoint', choices=['last', 'best'], default='last')
+    parser.add_argument('--dry_run', action='store_true', default=False,
+                        help='check configuration, data files and output paths, print a JSON report and exit (no training)')
     parser.add_argument('--no_mmap_demand', dest='mmap_demand', action='store_false', default=True,
                         help='load dd_train/dd_test fully into memory instead of memory mapping them')
     parser.add_argument('--run_class', choices=['smoke', 'check', 'formal'], default='smoke',
@@ -461,6 +499,9 @@ if __name__ == '__main__':
         store_res_folder = f"results/{scenario_tag[:-1]}/tests/{settings_tag}/{hyperp_tag}"
     else:
         store_res_folder = f"results/{scenario_tag[:-1]}/results/{settings_tag}/{hyperp_tag}"
+
+    if args.dry_run:
+        sys.exit(dry_run_report(args, store_run_folder, store_model_folder, store_res_folder))
 
     if (not os.path.isdir(
             store_run_folder + "/")):
