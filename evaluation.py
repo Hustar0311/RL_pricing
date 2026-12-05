@@ -258,3 +258,41 @@ def run_policy(scenario, policy, seed, config_kw=None, minutes=None, **kw):
     warm = np.asarray(dd_train[-1440:]) if len(dd_train) >= 1440 else None
     records = simulate(env, policy, dd_test, seed, make_matcher(tt), minutes=minutes, warmup_rates=warm, **kw)
     return records, len(vp), env
+
+
+# --------------------------------------------------------------------------- validation / test days
+VALIDATION_SEEDS = (301, 302, 303)          # 3 validation days: used for checkpoint selection
+TEST_SEEDS = tuple(range(201, 221))         # 20 CRN test days: never used for any selection
+DAY = 1440
+
+
+def day_plan(total_minutes):
+    """(validation day slices, test day slices): with >= 4 days of held-out demand the first 3 days validate and
+    the rest test; with a single day the two sets differ in their random seeds only."""
+    n_days = max(total_minutes // DAY, 1)
+    if n_days >= 4:
+        val, test = list(range(3)), list(range(3, n_days))
+    else:
+        val, test = [0], [0]
+    return val, test
+
+
+def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, seeds, days):
+    """Score a (frozen) controller on CRN days: mean platform profit per day plus full summaries."""
+    scores = []
+    for i, seed in enumerate(seeds):
+        d = days[i % len(days)]
+        np.random.seed(seed)
+        cfg = types.SimpleNamespace(**{k: v for k, v in vars(args).items()})
+        cfg.br_random_seed = seed
+        env = make_env(td, tt, vp, cfg)
+        saved_held, controller.held_share = getattr(controller, "held_share", None), None
+        try:
+            policy = FrozenRLPolicy(controller, args.frequency, args.od_permutation)
+            warm = np.asarray(train_rates[-1440:]) if len(train_rates) >= 1440 else None
+            rates = np.asarray(test_rates[d * DAY:(d + 1) * DAY])
+            records = simulate(env, policy, rates, seed, make_matcher(tt), warmup_rates=warm)
+        finally:
+            controller.held_share = saved_held
+        scores.append(summarize(records, len(vp)))
+    return scores

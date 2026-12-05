@@ -349,6 +349,11 @@ def get_arguments(argv):
                         help='NYC driver parameter JSON; overrides beta_driver, Lambda, alpha_R, T_d')
     parser.add_argument('--driver_params_scenario', type=str, default=None,
                         help='scenario in the JSON: main, or e.g. Lambda=2.62, theta_d=0.09, theta_d=2.03, theta_d=4.24')
+    parser.add_argument('--val_every', type=int, default=0,
+                        help='validate on 3 validation days every N epochs (0 = off); selects the checkpoint for --eval_checkpoint best')
+    parser.add_argument('--keep_checkpoints', type=int, default=0,
+                        help='keep only the latest N epoch checkpoints (+ the validation-selected one); 0 keeps all')
+    parser.add_argument('--eval_checkpoint', choices=['last', 'best'], default='last')
     parser.add_argument('--no_mmap_demand', dest='mmap_demand', action='store_false', default=True,
                         help='load dd_train/dd_test fully into memory instead of memory mapping them')
     parser.add_argument('--run_class', choices=['smoke', 'check', 'formal'], default='smoke',
@@ -620,7 +625,7 @@ if __name__ == '__main__':
         if is_train_mode:
             start_sync = safe_cuda_synchronize(args.device)
             start_time, start_counter = datetime.now(), time.perf_counter()
-            train_joint(env, controller, dd_train, writer, args)
+            train_joint(env, controller, dd_train, writer, args, val_rates=dd_test)
             end_sync = safe_cuda_synchronize(args.device)
             runtime = build_runtime_info(args, start_time, datetime.now(), start_counter,
                                         time.perf_counter(), start_sync and end_sync)

@@ -51,11 +51,38 @@ def _warmup(env, controller, rates, args, mode):
         _advance(env, controller, rates[t], action, args)
 
 
+def prune_checkpoints(args, epoch, keep, protect=None):
+    """Keep only the most recent `keep` epoch checkpoints (plus the validation-selected one)."""
+    if not keep:
+        return
+    folder = Path(args.store_model_folder)
+    for old in range(1, epoch - keep + 1):
+        if old == protect:
+            continue
+        for path in list(folder.glob("*_{}.pkl".format(old))) + list(folder.glob("*_{}.json".format(old))) \
+                + list(folder.glob("joint_checkpoint_{}.pt".format(old))):
+            path.unlink()
+
+
+def validate(env, controller, train_rates, test_rates, args):
+    """Mean profit of the frozen policy over the 3 validation days (checkpoint selection only)."""
+    import evaluation as ev
+    controller.pricer.eval()
+    try:
+        val_days, _ = ev.day_plan(len(test_rates))
+        scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
+                                      train_rates, test_rates, ev.VALIDATION_SEEDS, val_days)
+    finally:
+        controller.pricer.actor.train()
+        controller.pricer.critic.train()
+    return float(np.mean([m["profit"] for m in scores]))
+
+
 def _parameter_vector(module):
     return torch.cat([p.detach().cpu().reshape(-1) for p in module.parameters()])
 
 
-def train_joint(env, controller, rates, writer, args):
+def train_joint(env, controller, rates, writer, args, val_rates=None):
     if args.resume:
         load_checkpoint(controller, env, args, args.resume)
     else:
@@ -74,6 +101,8 @@ def train_joint(env, controller, rates, writer, args):
     baseline = (1 - env.delta) * data_loading.weighted_series(rates, env.alpha0 + env.alpha1 * env.travel_distance
                     + env.beta1 * env.travel_time)
     diagnostics = []
+    validation_path = Path(args.store_res_folder) / "validation_log.json"
+    validation = json.loads(validation_path.read_text()) if args.resume and validation_path.exists() else []
     for epoch in range(args.resume, args.n_epochs):
         epoch_clock = time.perf_counter()
         actor_before, critic_before = _parameter_vector(controller.pricer.actor), _parameter_vector(controller.pricer.critic)
@@ -148,14 +177,36 @@ def train_joint(env, controller, rates, writer, args):
             writer.add_scalar("Reward/train", row["reward"], epoch)
             writer.flush()
         print(json.dumps({"completed_epoch": epoch+1, "reward": row["reward"], **metrics}), flush=True)
+        if torch.cuda.is_available() and str(args.device) == "cuda":
+            row["cuda_peak_mb"] = torch.cuda.max_memory_allocated() / 2**20
+        try:
+            import resource
+            row["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+        except ImportError:
+            pass
         save_checkpoint(controller, env, args, epoch+1)
+        if args.val_every and val_rates is not None and (epoch + 1) % args.val_every == 0:
+            validation.append(dict(epoch=epoch + 1, validation_profit=validate(env, controller, rates, val_rates, args)))
+            best = max(validation, key=lambda r: r["validation_profit"])
+            validation_path.write_text(json.dumps(dict(history=validation, best_epoch=best["epoch"]), indent=1))
+            validation = validation
+        best_epoch = max(validation, key=lambda r: r["validation_profit"])["epoch"] if validation else None
+        prune_checkpoints(args, epoch + 1, args.keep_checkpoints, best_epoch)
         pd.DataFrame(history).to_csv(Path(args.store_res_folder) / "train_log_{}.csv".format(epoch+1), index=False)
         (Path(args.store_res_folder) / "training_diagnostics_{}.json".format(epoch+1)).write_text(
             json.dumps(diagnostics, indent=2), encoding="utf-8")
 
 
+def selected_epoch(args):
+    if getattr(args, "eval_checkpoint", "last") == "best":
+        path = Path(args.store_res_folder) / "validation_log.json"
+        if path.exists():
+            return int(json.loads(path.read_text())["best_epoch"])
+    return args.n_epochs
+
+
 def evaluate_joint(env, controller, train_rates, test_rates, args):
-    load_checkpoint(controller, env, args, args.n_epochs, training=False)
+    load_checkpoint(controller, env, args, selected_epoch(args), training=False)
     controller.pricer.eval()
     repeats = [args.trace_test_k] if args.enable_visual_trace and args.trace_only and args.trace_test_k > 0 else range(1, 6)
     for repeat in repeats:
