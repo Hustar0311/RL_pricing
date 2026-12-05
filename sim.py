@@ -34,7 +34,7 @@ class Environment:
         self.veh_queue = [deque() for i in range(num_zone)]  # queue for waiting vehicles
         self.veh_list = []  # list of all vehicles
         self.avg_profits = [np.mean(
-            veh_profile)] * 30  # active or not depends on the average profit, default_profit is average veh_profit
+            veh_profile)] * self.income_window  # active or not depends on the average profit, default_profit is average veh_profit
         self.zone_profits = np.ones((30, num_zone))
         self.avg_profit = np.mean(veh_profile)
         self.zone_profit = np.ones(num_zone)
@@ -70,9 +70,26 @@ class Environment:
             seed = getattr(config, "seed", None)
         self.br_random_seed = seed
         seed_sequence = np.random.SeedSequence(seed)
-        passenger_seed, driver_seed = seed_sequence.spawn(2)
+        passenger_seed, driver_seed, phase_seed = seed_sequence.spawn(3)
         self.passenger_rng = np.random.default_rng(passenger_seed)
         self.driver_rng = np.random.default_rng(driver_seed)
+
+        # V2 driver module (all defaults reproduce the V1 behaviour exactly):
+        # T_d decision period with staggered phases, T_omega income window and
+        # reference-dependent loss aversion (Lambda, alpha_R).
+        self.driver_decision_period = max(int(getattr(config, "driver_decision_period", 1)), 1)
+        self.driver_busy_decision = str(getattr(config, "driver_busy_decision", "defer"))
+        if self.driver_busy_decision not in ("defer", "skip"):
+            raise ValueError("driver_busy_decision must be defer or skip")
+        self.income_window = max(int(getattr(config, "income_window", 30)), 1)
+        self.loss_aversion = float(getattr(config, "loss_aversion", 1.0))
+        self.reference_alpha = float(getattr(config, "reference_alpha", 0.0085))
+        phase_rng = np.random.default_rng(phase_seed)
+        order = phase_rng.permutation(len(self.veh_profiles))
+        self.driver_phase = np.zeros(len(self.veh_profiles), dtype=int)
+        self.driver_phase[order] = np.arange(len(order)) % self.driver_decision_period
+        self.clock = 0
+        self.reference_income = float(np.mean(self.veh_profiles))
 
         self.beta_passenger = float(getattr(config, "beta_passenger", 1.0))
         self.beta_driver = float(getattr(config, "beta_driver", 1.0))
@@ -102,6 +119,8 @@ class Environment:
             "driver_expected_online_decision_count": 0.0,
             "driver_actual_online_decision_count": 0.0,
             "driver_online_decision_variance": 0.0,
+            "driver_switch_online_count": 0.0,
+            "driver_switch_offline_count": 0.0,
         }
 
     def _empty_step_trace(self):
@@ -164,9 +183,29 @@ class Environment:
         }
         return actual_demand.astype(int)
 
-    def driver_online_probability(self, driver_profile):
+    def driver_utility(self, driver_profile):
+        """V_n = omega - h_n - (Lambda - 1) * max(R - omega, 0); Lambda = 1 is V1."""
         utility = self.avg_profit - driver_profile
-        return float(self._sigmoid_probability(utility, self.beta_driver))
+        if self.loss_aversion != 1.0:
+            utility = utility - (self.loss_aversion - 1.0) * max(self.reference_income - self.avg_profit, 0.0)
+        return utility
+
+    def driver_online_probability(self, driver_profile):
+        return float(self._sigmoid_probability(self.driver_utility(driver_profile), self.beta_driver))
+
+    def _driver_decides(self, v):
+        """True when vehicle v draws its online decision at the current minute."""
+        period = self.driver_decision_period
+        if period == 1:
+            return True
+        due = (self.clock + int(self.driver_phase[v.id])) % period == 0
+        if due:
+            v.decision_pending = False
+            return True
+        if v.decision_pending:
+            v.decision_pending = False
+            return True
+        return False
 
     def get_last_step_stats(self):
         return dict(self.last_step_stats)
@@ -364,12 +403,12 @@ class Environment:
             empty_minute += self.travel_time[v_loc, p_loc]
             tot_count[v.loc] += 1
         # update total and zone profit
-        self.avg_profit -= self.avg_profits[0] / 30
+        self.avg_profit -= self.avg_profits[0] / self.income_window
         self.avg_profits[:-1] = self.avg_profits[1:]
         income_basis = compensation_basis_total if self.action_mode == "joint" else tot_profit
         income_denominator = np.sum(self.veh_count) + served_pass + 1e-4
         self.avg_profits[-1] = income_basis / income_denominator
-        self.avg_profit += self.avg_profits[-1] / 30
+        self.avg_profit += self.avg_profits[-1] / self.income_window
         self.zone_profit -= self.zone_profits[0, :] / 30
         self.zone_profits[:-1, :] = self.zone_profits[1:, :]
         self.zone_profits[-1, :] = tot_expense / (self.veh_count + tot_count + 1e-4) # wage per avail vehicle in the corresponding zone
@@ -407,9 +446,14 @@ class Environment:
         avg_profit_for_driver_decisions = float(self.avg_profit)
         reposition_origins = []
         reposition_destinations = []
+        switch_online = 0
+        switch_offline = 0
         for v in self.veh_list:
             ## vehicle movement
             if v.state == 1:
+                if (self.driver_decision_period > 1 and self.driver_busy_decision == "defer"
+                        and (self.clock + int(self.driver_phase[v.id])) % self.driver_decision_period == 0):
+                    v.decision_pending = True  # decide when the trip ends
                 v.remaining_time -= 1
                 if v.remaining_time <= 0:
                     # v arrival
@@ -427,15 +471,19 @@ class Environment:
                     })
             ## vehicles quit/reposition/rejoin
             elif v.state == 0:
-                if self.use_driver_online_br:
-                    online_probability = self.driver_online_probability(v.profile)
-                    stays_online = self.driver_rng.random() < online_probability
+                if not self._driver_decides(v):
+                    stays_online = True  # between decision times an online driver stays online
                 else:
-                    online_probability = float(v.profile <= self.avg_profit)
-                    stays_online = v.profile <= self.avg_profit
-                driver_probability[v.id] = online_probability
-                driver_outcome[v.id] = float(stays_online)
+                    if self.use_driver_online_br:
+                        online_probability = self.driver_online_probability(v.profile)
+                        stays_online = self.driver_rng.random() < online_probability
+                    else:
+                        online_probability = float(self.driver_utility(v.profile) >= 0)
+                        stays_online = self.driver_utility(v.profile) >= 0
+                    driver_probability[v.id] = online_probability
+                    driver_outcome[v.id] = float(stays_online)
                 if not stays_online:
+                    switch_offline += 1
                     old_loc = v.loc
                     v.state = 2
                     v.trace_from_zone = old_loc
@@ -481,15 +529,19 @@ class Environment:
                             "duration": float(remaining_time),
                         })
             elif v.state == 2:
-                if self.use_driver_online_br:
-                    online_probability = self.driver_online_probability(v.profile)
-                    goes_online = self.driver_rng.random() < online_probability
+                if not self._driver_decides(v):
+                    goes_online = False
                 else:
-                    online_probability = float(v.profile <= self.avg_profit)
-                    goes_online = v.profile <= self.avg_profit
-                driver_probability[v.id] = online_probability
-                driver_outcome[v.id] = float(goes_online)
+                    if self.use_driver_online_br:
+                        online_probability = self.driver_online_probability(v.profile)
+                        goes_online = self.driver_rng.random() < online_probability
+                    else:
+                        online_probability = float(self.driver_utility(v.profile) >= 0)
+                        goes_online = self.driver_utility(v.profile) >= 0
+                    driver_probability[v.id] = online_probability
+                    driver_outcome[v.id] = float(goes_online)
                 if goes_online:
+                    switch_online += 1
                     v.state = 0
                     v.waiting = 0
                     v.loc = self.rand_int.pop()
@@ -507,6 +559,10 @@ class Environment:
                         "event_type": "online",
                         "zone": int(v.loc),
                     })
+
+        # reference income R(t+1) = R(t) + alpha_R (omega(t) - R(t)); decisions above used R(t)
+        self.reference_income += self.reference_alpha * (avg_profit_for_driver_decisions - self.reference_income)
+        self.clock += 1
 
         # generate_pass
         left_by_origin = np.sum(self.pass_count[-1, :, :], axis=1).astype(int)
@@ -552,6 +608,8 @@ class Environment:
             "driver_online_decision_variance": float(
                 np.nansum(driver_probability * (1.0 - driver_probability))
             ),
+            "driver_switch_online_count": float(switch_online),
+            "driver_switch_offline_count": float(switch_offline),
         })
         self.last_step_audit = {
             **passenger_audit,
@@ -586,6 +644,7 @@ class Environment:
             "driver_decision_probability_vector": driver_probability,
             "driver_decision_outcome_vector": driver_outcome,
             "avg_profit_for_driver_decisions": avg_profit_for_driver_decisions,
+            "reference_income": float(self.reference_income),
             "service_vehicle_origin": np.asarray(service_vehicle_origins, dtype=int),
             "service_passenger_origin": np.asarray(service_passenger_origins, dtype=int),
             "service_destination": np.asarray(service_destinations, dtype=int),
@@ -619,7 +678,9 @@ class Environment:
         self.veh_list = []  # list of all vehicles
         self.avg_profit = np.mean(self.veh_profiles)
         self.avg_profits = [np.mean(
-            self.veh_profiles)] * 30  # active or not depends on the average profit, default_profit is average veh_profit
+            self.veh_profiles)] * self.income_window  # active or not depends on the average profit, default_profit is average veh_profit
+        self.reference_income = float(np.mean(self.veh_profiles))
+        self.clock = 0
         self.zone_profits = np.ones((30, self.num_zone))
         self.zone_profit = np.ones(self.num_zone)
         self.active_veh = 0
@@ -644,6 +705,7 @@ class Vehicle:
         self.trace_to_zone = zone_id
         self.trace_total_time = 0
         self.trace_movement_type = "idle"
+        self.decision_pending = False
 
     def reposition(self, travel_time, prob, repos_dest):
         if prob < 0.90951:  # 0.1*np.exp(-0.1), mean as 10 minutes
