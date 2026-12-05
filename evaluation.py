@@ -226,3 +226,35 @@ def decompose(a, b):
     total = b["profit"] - a["profit"]
     return dict(delta_profit=total, share_term=share_term, fare_term=price_term, volume_cost_term=volume_term,
                 error=total - (share_term + price_term + volume_term))
+
+
+# --------------------------------------------------------------------------- scenario helpers
+def load_scenario(folder, mmap=True):
+    import os
+    import data_loading
+    td, tt, vp = (np.load(os.path.join(folder, n)) for n in ("td.npy", "tt.npy", "vp.npy"))
+    return td, tt, vp, data_loading.load_demand(os.path.join(folder, "dd_test.npy"), mmap), \
+        data_loading.load_demand(os.path.join(folder, "dd_train.npy"), mmap)
+
+
+def make_matcher(tt):
+    from center import Platform
+    stub = types.SimpleNamespace(num_zone=tt.shape[0], travel_time=tt)
+    return lambda pc, vc: Platform.batch_matching(stub, pc, vc)
+
+
+def br_config(seed, **kw):
+    base = dict(use_passenger_entry_br=False, use_driver_online_br=False, br_random_seed=seed, seed=seed,
+                action_mode="joint")
+    base.update(kw)
+    return types.SimpleNamespace(**base)
+
+
+def run_policy(scenario, policy, seed, config_kw=None, minutes=None, **kw):
+    """One CRN evaluation day of ``policy`` on ``scenario`` = (td, tt, vp, dd_test, dd_train)."""
+    td, tt, vp, dd_test, dd_train = scenario
+    np.random.seed(seed)
+    env = make_env(td, tt, vp, br_config(seed, **(config_kw or {})))
+    warm = np.asarray(dd_train[-1440:]) if len(dd_train) >= 1440 else None
+    records = simulate(env, policy, dd_test, seed, make_matcher(tt), minutes=minutes, warmup_rates=warm, **kw)
+    return records, len(vp), env
