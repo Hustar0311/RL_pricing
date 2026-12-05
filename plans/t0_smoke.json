@@ -1,0 +1,13 @@
+{"defaults": ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", "5", "--seed", "5", "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
+              "--action_mode", "share", "--passenger_model", "M1", "--use_driver_online_br", "--driver_decision_period", "30",
+              "--income_window", "30", "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2",
+              "--batch_size", "32", "--device", "cpu", "--run_class", "smoke", "--disable_process_audit"],
+ "jobs": [
+  {"name": "t0_s0_p0",  "args": ["-d", "grid_small_dynamic/4/4/", "--share_policy", "P0",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.1", "-n", "t0"]},
+  {"name": "t0_s0_p1",  "args": ["-d", "grid_small_dynamic/4/4/", "--share_policy", "P1",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.1", "-n", "t0"]},
+  {"name": "t0_s0_p2",  "args": ["-d", "grid_small_dynamic/4/4/", "--share_policy", "P2",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.1", "-n", "t0"]},
+  {"name": "t0_s1_p0",  "args": ["-d", "../scenarios/supply_binding/", "--share_policy", "P0",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.5", "-n", "t0"]},
+  {"name": "t0_s1_p1",  "args": ["-d", "../scenarios/supply_binding/", "--share_policy", "P1",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.5", "-n", "t0"]},
+  {"name": "t0_s1_p15", "args": ["-d", "../scenarios/supply_binding/", "--share_policy", "P1.5", "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.5", "-n", "t0"]},
+  {"name": "t0_s1_p2",  "args": ["-d", "../scenarios/supply_binding/", "--share_policy", "P2",  "--beta_driver", "1.0", "--passenger_wait_sensitivity", "0.5", "-n", "t0"]}
+ ]}

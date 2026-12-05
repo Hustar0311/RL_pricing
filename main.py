@@ -308,8 +308,8 @@ def get_arguments(argv):
     parser.add_argument('--action_mode', choices=['price_only', 'joint', 'share'], default='price_only',
                         help='joint: TD3 controls passenger price and independent order compensation (q mode); '
                              'share: V2 driver share s_j = clip(s_bar + Delta_g(j)) (P1 / P1.5 / P2)')
-    parser.add_argument('--share_policy', choices=['P1', 'P1.5', 'P2'], default='P2',
-                        help='share mode only (P0 is price_only): P1 kappa, P1.5 one global share, P2 K group offsets')
+    parser.add_argument('--share_policy', choices=['P0', 'P1', 'P1.5', 'P2'], default='P2',
+                        help='share mode only (P0: s = 0.75 through the same joint runner as P1..P2): P1 kappa, P1.5 one global share, P2 K group offsets')
     parser.add_argument('--share_groups', type=str, default=None,
                         help='.npy/.json zone->group map for P2 (default: every zone its own group, K = N)')
     parser.add_argument('--share_period', type=int, default=30, help='T_s: minutes between share updates (1 = every minute)')
@@ -392,6 +392,8 @@ def get_arguments(argv):
     parser.add_argument('--eval_checkpoint', choices=['last', 'best'], default='last')
     parser.add_argument('--dry_run', action='store_true', default=False,
                         help='check configuration, data files and output paths, print a JSON report and exit (no training)')
+    parser.add_argument('--train_minutes', type=int, default=0,
+                        help='smoke/timing: truncate dd_train and dd_test to the first N minutes (0 = full length)')
     parser.add_argument('--no_mmap_demand', dest='mmap_demand', action='store_false', default=True,
                         help='load dd_train/dd_test fully into memory instead of memory mapping them')
     parser.add_argument('--run_class', choices=['smoke', 'check', 'formal'], default='smoke',
@@ -555,6 +557,8 @@ if __name__ == '__main__':
     vp = np.load(os.path.join(args.data_folder, 'vp.npy'))
     dd_train = data_loading.load_demand(os.path.join(args.data_folder, 'dd_train.npy'), args.mmap_demand)
     dd_test = data_loading.load_demand(os.path.join(args.data_folder, 'dd_test.npy'), args.mmap_demand)
+    if args.train_minutes:  # smoke / timing runs: use only the first N minutes of both demand tensors
+        dd_train, dd_test = dd_train[:args.train_minutes], dd_test[:args.train_minutes]
     demand_mean, demand_std = data_loading.mean_std_over_time(dd_train)
     permutation = np.load(os.path.join(args.data_folder, 'permutation.npy'))
     permutation2 = np.load(os.path.join(args.data_folder, 'permutation2.npy'))

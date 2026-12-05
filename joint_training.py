@@ -23,7 +23,7 @@ ECONOMIC_TOTALS = ["driver_payment_total", "pickup_cost_total", "negative_margin
 
 
 def economic_metrics(env, action):
-    audit = env.get_last_step_audit()
+    audit = env.last_step_audit  # read-only access: get_last_step_audit() copies ~15 arrays (incl. 242 x 242 matrices) per minute
     result = {key: float(audit[key]) for key in ECONOMIC_TOTALS}
     result.update(compensation_mean=float(action.compensation.mean()),
                   compensation_min=float(action.compensation.min()), compensation_max=float(action.compensation.max()),

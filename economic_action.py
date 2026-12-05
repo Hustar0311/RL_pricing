@@ -12,7 +12,7 @@ class EconomicAction:
 
 
 DELTA = 0.75  # legacy driver share; compensation multiplier q = s * p / DELTA
-SHARE_POLICIES = ("P1", "P1.5", "P2")
+SHARE_POLICIES = ("P0", "P1", "P1.5", "P2")  # P0: s = 0.75, the network outputs prices only
 
 
 @dataclass(frozen=True)
@@ -55,7 +55,7 @@ class ActionSpec:
     @property
     def group_map(self):
         if self.share_policy != "P2":
-            return np.zeros(self.num_zone, dtype=int)  # P1 / P1.5: one global level
+            return np.zeros(self.num_zone, dtype=int)  # P0 / P1 / P1.5: one global level
         if self.share_groups is None:
             return np.arange(self.num_zone)
         _, dense = np.unique(np.asarray(self.share_groups, dtype=int), return_inverse=True)
@@ -68,7 +68,7 @@ class ActionSpec:
     @property
     def share_actor_dim(self):
         """Network outputs after the N price outputs: 1 + K for P1.5 / P2, none for P1 (kappa is a scalar parameter)."""
-        if self.mode != "share" or self.share_policy == "P1":
+        if self.mode != "share" or self.share_policy in ("P0", "P1"):
             return 0
         return 1 + self.n_groups
 
@@ -88,6 +88,8 @@ class ActionSpec:
     def _decode_share(self, value):
         n, R = self.num_zone, self.share_max - self.share_min
         to_share = lambda v: self.share_min + (v + 1.0) * 0.5 * R
+        if self.share_policy == "P0":
+            return np.full(n, DELTA)
         if self.share_policy == "P1":
             share = np.full(n, to_share(value[n]))
             return np.clip(share, self.share_min, self.share_max)
@@ -111,7 +113,7 @@ class ActionSpec:
                 xi = np.clip(np.log(self._center(self.price_center)) / np.log(3.0) + 2.0 * xi, -1.0, 1.0)
             price = np.power(3.0, xi)
             share = self._decode_share(value)
-            return EconomicAction(price, share * price / DELTA, share)
+            return EconomicAction(price, price * (share / DELTA), share)  # s = 0.75 gives q = p bitwise
         price = np.power(3.0, value[:self.num_zone])
         if self.mode == "joint":
             compensation = np.exp(np.log(self.compensation_min)
@@ -126,7 +128,7 @@ class ActionSpec:
             return {
                 "version": 1, "state_version": 3, "mode": "share", "num_zone": self.num_zone,
                 "dimension": self.dimension, "actor_dimension": self.actor_dimension,
-                "layout": ["price"] + (["share_level", "group_offsets"] if self.share_policy != "P1" else ["kappa"]),
+                "layout": ["price"] + {"P0": [], "P1": ["kappa"]}.get(self.share_policy, ["share_level", "group_offsets"]),
                 "share_policy": self.share_policy, "n_groups": self.n_groups,
                 "group_map": [int(g) for g in self.group_map],
                 "price_bounds": [1.0 / 3.0, 3.0], "share_bounds": [self.share_min, self.share_max],

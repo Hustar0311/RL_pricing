@@ -1,0 +1,10 @@
+{"defaults": ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", "1", "--seed", "5", "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
+              "--action_mode", "share", "--passenger_model", "M1", "--use_driver_online_br",
+              "--driver_params_json", "../artifacts/nyc_driver_params/driver_params_nyc.json", "--driver_params_scenario", "main",
+              "--run_class", "smoke", "--frequency", "10", "--share_period", "30", "--batch_size", "32", "--device", "cuda",
+              "--keep_checkpoints", "2", "--disable_process_audit"],
+ "jobs": [
+  {"name": "nyc30_p1",  "args": ["-d", "../scenarios/nyc_agg30/", "--share_policy", "P1",  "-n", "smoke"]},
+  {"name": "nyc30_p15", "args": ["-d", "../scenarios/nyc_agg30/", "--share_policy", "P1.5", "-n", "smoke"]},
+  {"name": "nyc30_p2",  "args": ["-d", "../scenarios/nyc_agg30/", "--share_policy", "P2", "-n", "smoke"]}
+ ]}

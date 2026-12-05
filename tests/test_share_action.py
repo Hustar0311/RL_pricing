@@ -227,3 +227,20 @@ class KappaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class P0Tests(unittest.TestCase):
+    def test_p0_prices_only_and_exact_075(self):
+        spec = spec_for("P0")
+        self.assertEqual((spec.dimension, spec.actor_dimension, spec.share_actor_dim), (N, N, 0))
+        a = spec.decode(np.random.RandomState(4).uniform(-1, 1, N))
+        np.testing.assert_array_equal(a.share, 0.75)
+        np.testing.assert_array_equal(a.compensation, a.price)  # bitwise q = p
+
+    def test_p0_controller_runs_and_has_no_kappa(self):
+        ctrl, spec = make_controller("P0")
+        env = make_env()
+        a = ctrl.update_action(env, 0, "train", True)
+        self.assertIsNone(ctrl.pricer.kappa)
+        self.assertEqual(ctrl.prices.shape[1], N)
+        np.testing.assert_array_equal(a.compensation, a.price)
