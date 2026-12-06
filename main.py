@@ -140,6 +140,8 @@ def write_metadata(args, result_folder):
             "reference_alpha": args.reference_alpha,
             "driver_state_dependence": args.driver_state_dependence,
             "driver_kappa_mean": args.driver_kappa_mean,
+            "driver_earnings_signal": args.driver_earnings_signal,
+            "driver_signal_scale": args.driver_signal_scale,
             "driver_kappa_delta": args.driver_kappa_delta,
             "theta_d": args.beta_driver,
             "run_class": args.run_class,
@@ -387,6 +389,10 @@ def get_arguments(argv):
     parser.add_argument('--driver_state_dependence', action='store_true',
                         help='state-dependent online decision: stay online sigma(V/theta+kappa_on), go online '
                              'sigma(V/theta+kappa_off); re-enter at the zone left (default off)')
+    parser.add_argument('--driver_earnings_signal', choices=['available', 'online'], default='available',
+                        help='driver income signal: per available vehicle (default, V0) or per online vehicle')
+    parser.add_argument('--driver_signal_scale', type=float, default=1.0,
+                        help='c in h\'=c*h, theta\'=c*theta for the online signal (signal is divided by c)')
     parser.add_argument('--driver_kappa_mean', type=float, default=0.0, help='(kappa_on+kappa_off)/2, logit units')
     parser.add_argument('--driver_kappa_delta', type=float, default=0.0, help='kappa_on-kappa_off, logit units')
     parser.add_argument('--driver_params_json', type=str, default=None,
@@ -497,6 +503,8 @@ if __name__ == '__main__':
         v2_tag += '_Tw{}'.format(args.income_window)
     if args.loss_aversion != 1.0:
         v2_tag += '_L{}_aR{}'.format(tag_float(args.loss_aversion), tag_float(args.reference_alpha))
+    if args.driver_earnings_signal != 'available':
+        v2_tag += '_ES{}_{}'.format(args.driver_earnings_signal, tag_float(args.driver_signal_scale))
     if args.driver_state_dependence:
         v2_tag += '_SD{}_{}'.format(tag_float(args.driver_kappa_mean), tag_float(args.driver_kappa_delta))
     settings_tag += v2_tag

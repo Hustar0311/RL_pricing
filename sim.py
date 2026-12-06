@@ -96,6 +96,15 @@ class Environment:
         self.kappa_delta = float(getattr(config, "driver_kappa_delta", 0.0))
         self.kappa_on = self.kappa_mean + 0.5 * self.kappa_delta
         self.kappa_off = self.kappa_mean - 0.5 * self.kappa_delta
+        # driver earnings signal (default "available" = V0/V1/V2 behaviour: income per available vehicle).
+        # "online": omega_on = window mean of [driver pay / delta] / (online vehicles + eps), divided by the
+        # scale c so that the driver utility keeps the units of h_n (h' = c h, theta' = c theta).
+        self.earnings_signal = str(getattr(config, "driver_earnings_signal", "available"))
+        if self.earnings_signal not in ("available", "online"):
+            raise ValueError("driver_earnings_signal must be available or online")
+        self.signal_scale = float(getattr(config, "driver_signal_scale", 1.0))
+        if self.signal_scale <= 0:
+            raise ValueError("driver_signal_scale must be positive")
         self.clock = 0
         self.reference_income = float(np.mean(self.veh_profiles))
 
@@ -451,8 +460,14 @@ class Environment:
         self.avg_profit -= self.avg_profits[0] / self.income_window
         self.avg_profits[:-1] = self.avg_profits[1:]
         income_basis = compensation_basis_total if self.action_mode in ("joint", "share") else tot_profit
-        income_denominator = np.sum(self.veh_count) + served_pass + 1e-4
-        self.avg_profits[-1] = income_basis / income_denominator
+        if self.earnings_signal == "online":
+            # pay is booked at dispatch (same timing as the "available" signal); denominator = all online
+            # vehicles (idle, carrying, repositioning) at the time of dispatch
+            income_denominator = self.active_veh + 1e-4
+            self.avg_profits[-1] = income_basis / income_denominator / self.signal_scale
+        else:
+            income_denominator = np.sum(self.veh_count) + served_pass + 1e-4
+            self.avg_profits[-1] = income_basis / income_denominator
         self.avg_profit += self.avg_profits[-1] / self.income_window
         self.zone_profit -= self.zone_profits[0, :] / 30
         self.zone_profits[:-1, :] = self.zone_profits[1:, :]

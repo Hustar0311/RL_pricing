@@ -95,7 +95,7 @@ def _round_fractional(rs, expected):
 
 
 def simulate(env, policy, rates, seed, matcher, minutes=None, warmup_rates=None, warmup_policy=None,
-             demand_scale=None, driver_shock=None):
+             demand_scale=None, driver_shock=None, observer=None):
     """Run one evaluation day. Returns a list of per-minute dict records.
 
     demand_scale(t) -> multiplier on the potential demand; driver_shock = (t0, fraction): at t0 that fraction of
@@ -132,7 +132,8 @@ def simulate(env, policy, rates, seed, matcher, minutes=None, warmup_rates=None,
             t=t, fare=res[0], expense=res[1], served=res[2], left=res[3], profit=res[0] - res[1],
             driver_pay=au["driver_payment_total"], pickup=au["pickup_cost_total"],
             neg_margin_orders=au["negative_margin_order_count"], active=env.active_veh,
-            idle=int(env.veh_count.sum()), potential=float(np.sum(pot)), entered=float(np.sum(actual)),
+            idle=int(env.veh_count.sum()), busy=au["busy_vehicle_count"], potential=float(np.sum(pot)),
+            entered=float(np.sum(actual)),
             switch_on=st["driver_switch_online_count"], switch_off=st["driver_switch_offline_count"],
             omega=env.avg_profit, reference=env.reference_income,
             price_mean=float(a.price.mean()), share_mean=float(a.share.mean()) if a.share is not None else DELTA,
@@ -140,6 +141,8 @@ def simulate(env, policy, rates, seed, matcher, minutes=None, warmup_rates=None,
             fare_per_order=(res[0] / res[2]) if res[2] > 0 else np.nan,
             entered_by_origin=actual.sum(axis=1).astype(float), served_by_origin=served_by_origin.astype(float),
             cs_zone=cs_zone))
+        if observer is not None:
+            observer(env, t)
     return records
 
 
