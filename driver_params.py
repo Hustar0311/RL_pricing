@@ -49,7 +49,8 @@ def load_driver_params(path=None, scenario="main"):
 
 
 def is_draft(params):
-    return str(params.get("status", "")).startswith(DRAFT_PREFIX)
+    status = str(params.get("status", ""))
+    return status.startswith(DRAFT_PREFIX) or status.endswith("_draft")
 
 
 def check_draft_guard(params, run_class, allow_draft):

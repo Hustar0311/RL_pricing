@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -49,6 +51,15 @@ class DriverParamsTests(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             a = get_arguments(["--driver_params_json", str(path), "--run_class", "formal"])
         self.assertEqual(a.driver_params_used["status"], "final")
+
+    def test_v2calib_draft_is_guarded_and_sets_state_dependence(self):
+        path = ROOT.parent / "artifacts" / "nyc_driver_params" / "driver_params_nyc_v2calib.json"
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            get_arguments(["--driver_params_json", str(path), "--run_class", "formal"])
+        a = get_arguments(["--driver_params_json", str(path), "--run_class", "formal", "--allow_draft_driver_params"])
+        self.assertTrue(a.driver_state_dependence)
+        self.assertAlmostEqual(a.driver_kappa_delta, 3.7)
+        self.assertAlmostEqual(a.beta_driver, 0.2)
 
 
 if __name__ == "__main__":

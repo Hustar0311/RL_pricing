@@ -81,8 +81,8 @@ def solve_cell(args):
 
 
 def confirm_one(args):
-    theta, kmean, kdelta, seed = args
-    return evaluate(theta, kmean, kdelta, seed, tag="conf")
+    theta, kmean, kdelta, seed, comp = args
+    return evaluate(theta, kmean, kdelta, seed, comp=comp, tag="conf")
 
 
 def main():
@@ -91,6 +91,7 @@ def main():
     s = sub.add_parser("search")
     s.add_argument("--thetas", type=float, nargs="+", default=[0.2, 0.4, 0.63, 1.0, 1.5, 2.03])
     s.add_argument("--deltas", type=float, nargs="+", default=[4.0, 6.0, 8.0, 10.0])
+    s.add_argument("--pairs", nargs="+", help="explicit theta:delta cells (overrides --thetas/--deltas)")
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--workers", type=int, default=8)
     s.add_argument("--out", default="search_stage1.csv")
@@ -98,16 +99,19 @@ def main():
     c.add_argument("--cells", nargs="+", required=True, help="theta:kappa_mean:kappa_delta")
     c.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     c.add_argument("--workers", type=int, default=8)
+    c.add_argument("--comp", type=float, default=1.0, help="driver pay multiplier (0.95 / 1.05 for equilibrium elasticity)")
     c.add_argument("--out", default="confirm.csv")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     if a.cmd == "search":
         jobs = [(t, d, a.seed) for t in a.thetas for d in a.deltas]
+        if a.pairs:
+            jobs = [(float(p.split(":")[0]), float(p.split(":")[1]), a.seed) for p in a.pairs]
         with ProcessPoolExecutor(a.workers) as ex:
             rows = list(ex.map(solve_cell, jobs))
     else:
         jobs = [tuple(float(x) for x in cell.split(":")) + (sd,) for cell in a.cells for sd in a.seeds]
-        jobs = [(t, k, d, sd) for (t, k, d, sd) in jobs]
+        jobs = [(t, k, d, sd, a.comp) for (t, k, d, sd) in jobs]
         with ProcessPoolExecutor(a.workers) as ex:
             rows = list(ex.map(confirm_one, jobs))
     df = pd.DataFrame(rows)
