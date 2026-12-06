@@ -40,6 +40,9 @@ def load_driver_params(path=None, scenario="main"):
         for k in ("theta_d", "Lambda"):
             if k in match[0]:
                 params[k if k == "theta_d" else "Lambda"] = float(match[0][k])
+    if "kappa_delta" in main or "kappa_mean" in main:  # v2calib file: state-dependent decision parameters
+        params.update(state_dependence=bool(main.get("state_dependence", True)),
+                      kappa_mean=float(main.get("kappa_mean", 0.0)), kappa_delta=float(main.get("kappa_delta", 0.0)))
     params.update(scenario=scenario, status=str(data.get("status")), sha256=hashlib.sha256(raw).hexdigest(),
                   path=str(path))
     return params
@@ -67,4 +70,8 @@ def apply_to_args(args):
     args.loss_aversion = params["Lambda"]
     args.reference_alpha = params["alpha"]
     args.driver_decision_period = params["decision_period"]
+    if params.get("state_dependence"):
+        args.driver_state_dependence = True
+        args.driver_kappa_mean = params["kappa_mean"]
+        args.driver_kappa_delta = params["kappa_delta"]
     return params

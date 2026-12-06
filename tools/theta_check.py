@@ -30,7 +30,8 @@ import data_loading  # noqa: E402
 DATA = ROOT.parent / "RL_pricing_baseline" / "nyc_small"
 
 
-def run(theta, seed, comp, rule, minutes, warmup, td_period, window, lam, alpha, data=DATA, quiet=False):
+def run(theta, seed, comp, rule, minutes, warmup, td_period, window, lam, alpha, data=DATA, quiet=False,
+        kappa_mean=None, kappa_delta=None, track_states=False):
     td, tt, vp = (np.load(data / n) for n in ("td.npy", "tt.npy", "vp.npy"))
     dd_train = data_loading.load_demand(str(data / "dd_train.npy"))
     dd_test = data_loading.load_demand(str(data / "dd_test.npy"))
@@ -41,7 +42,9 @@ def run(theta, seed, comp, rule, minutes, warmup, td_period, window, lam, alpha,
     cfg = types.SimpleNamespace(
         use_passenger_entry_br=False, use_driver_online_br=(rule == "logit"), beta_driver=theta,
         action_mode="joint", br_random_seed=seed, seed=seed, driver_decision_period=td_period,
-        income_window=window, loss_aversion=lam, reference_alpha=alpha)
+        income_window=window, loss_aversion=lam, reference_alpha=alpha,
+        driver_state_dependence=kappa_delta is not None, driver_kappa_mean=kappa_mean or 0.0,
+        driver_kappa_delta=kappa_delta or 0.0)
     env = Environment(td, tt, vp, zones, frequency=1, br_config=cfg)
     price, comp_vec = np.ones(zones), np.full(zones, comp * 1.0)
     horizon = dd_train.shape[0]
@@ -64,12 +67,25 @@ def run(theta, seed, comp, rule, minutes, warmup, td_period, window, lam, alpha,
                          switch_on=st["driver_switch_online_count"], switch_off=st["driver_switch_offline_count"],
                          decisions=st["driver_decision_count"],
                          pay=env.last_step_audit["driver_payment_total"]))
+        if track_states:
+            st_arr = np.fromiter((v.state for v in env.veh_list), dtype=np.int8, count=len(env.veh_list))
+            rows[-1]["n_offline"] = int((st_arr == 2).sum())
+            rows[-1]["eps"] = _eps_minute(env, vp, st_arr, theta)
         if not quiet and t % 720 == 0:
             print("t=%d active=%d omega=%.3f %.0fs" % (t, env.active_veh, env.avg_profit, time.time() - t0), flush=True)
     meta = dict(theta=theta, seed=seed, comp=comp, rule=rule, minutes=minutes, warmup=warmup, T_d=td_period,
                 T_omega=window, Lambda=lam, alpha_R=alpha, seconds=time.time() - t0,
                 peak_rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, n_vehicles=len(vp))
     return pd.DataFrame(rows), vp, meta
+
+
+def _eps_minute(env, vp, states, theta):
+    """(numerator, denominator) of eps_sim for one minute with each vehicle's own state offset."""
+    omega = env.avg_profit
+    kap = np.where(states == 2, env.kappa_off, env.kappa_on) if env.driver_state_dependence else np.zeros(len(vp))
+    z = np.clip((omega - vp) / theta + kap, -60, 60)
+    sig = 1.0 / (1.0 + np.exp(-z))
+    return (float((sig * (1 - sig) * omega / theta).sum()), float(sig.sum()))
 
 
 def main():

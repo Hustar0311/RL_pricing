@@ -88,6 +88,14 @@ class Environment:
         order = phase_rng.permutation(len(self.veh_profiles))
         self.driver_phase = np.zeros(len(self.veh_profiles), dtype=int)
         self.driver_phase[order] = np.arange(len(order)) % self.driver_decision_period
+        # state-dependent online decision (default off = V1/V2 behaviour):  stay online with
+        # sigma(V/theta + kappa_on), go online with sigma(V/theta + kappa_off); an offline driver
+        # re-enters at the zone where it left.  kappa_on/off = kappa_mean +- kappa_delta/2.
+        self.driver_state_dependence = bool(getattr(config, "driver_state_dependence", False))
+        self.kappa_mean = float(getattr(config, "driver_kappa_mean", 0.0))
+        self.kappa_delta = float(getattr(config, "driver_kappa_delta", 0.0))
+        self.kappa_on = self.kappa_mean + 0.5 * self.kappa_delta
+        self.kappa_off = self.kappa_mean - 0.5 * self.kappa_delta
         self.clock = 0
         self.reference_income = float(np.mean(self.veh_profiles))
 
@@ -137,11 +145,11 @@ class Environment:
             "vehicle_events": [],
         }
 
-    def _sigmoid_probability(self, utility, beta):
+    def _sigmoid_probability(self, utility, beta, offset=0.0):
         utility = np.asarray(utility, dtype=float)
         if beta <= 1e-8:
             return (utility >= 0).astype(float)
-        z = np.clip(utility / beta, -60, 60)
+        z = np.clip(utility / beta + offset, -60, 60)
         return 1.0 / (1.0 + np.exp(-z))
 
     def _passenger_decision_context(self, price_multiplier):
@@ -224,8 +232,11 @@ class Environment:
             utility = utility - (self.loss_aversion - 1.0) * max(self.reference_income - self.avg_profit, 0.0)
         return utility
 
-    def driver_online_probability(self, driver_profile):
-        return float(self._sigmoid_probability(self.driver_utility(driver_profile), self.beta_driver))
+    def driver_online_probability(self, driver_profile, currently_online=None):
+        offset = 0.0
+        if self.driver_state_dependence and currently_online is not None:
+            offset = self.kappa_on if currently_online else self.kappa_off
+        return float(self._sigmoid_probability(self.driver_utility(driver_profile), self.beta_driver, offset))
 
     def _driver_decides(self, v):
         """True when vehicle v draws its online decision at the current minute."""
@@ -509,7 +520,7 @@ class Environment:
                     stays_online = True  # between decision times an online driver stays online
                 else:
                     if self.use_driver_online_br:
-                        online_probability = self.driver_online_probability(v.profile)
+                        online_probability = self.driver_online_probability(v.profile, True)
                         stays_online = self.driver_rng.random() < online_probability
                     else:
                         online_probability = float(self.driver_utility(v.profile) >= 0)
@@ -519,6 +530,7 @@ class Environment:
                 if not stays_online:
                     switch_offline += 1
                     old_loc = v.loc
+                    v.offline_zone = int(old_loc)
                     v.state = 2
                     v.trace_from_zone = old_loc
                     v.trace_to_zone = old_loc
@@ -567,7 +579,7 @@ class Environment:
                     goes_online = False
                 else:
                     if self.use_driver_online_br:
-                        online_probability = self.driver_online_probability(v.profile)
+                        online_probability = self.driver_online_probability(v.profile, False)
                         goes_online = self.driver_rng.random() < online_probability
                     else:
                         online_probability = float(self.driver_utility(v.profile) >= 0)
@@ -578,7 +590,10 @@ class Environment:
                     switch_online += 1
                     v.state = 0
                     v.waiting = 0
-                    v.loc = self.rand_int.pop()
+                    if self.driver_state_dependence and v.offline_zone is not None:
+                        v.loc = v.offline_zone  # re-enter where the driver left
+                    else:
+                        v.loc = self.rand_int.pop()
                     v.trace_from_zone = v.loc
                     v.trace_to_zone = v.loc
                     v.trace_total_time = 0
@@ -740,6 +755,7 @@ class Vehicle:
         self.trace_total_time = 0
         self.trace_movement_type = "idle"
         self.decision_pending = False
+        self.offline_zone = None
 
     def reposition(self, travel_time, prob, repos_dest):
         if prob < 0.90951:  # 0.1*np.exp(-0.1), mean as 10 minutes

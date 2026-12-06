@@ -138,6 +138,9 @@ def write_metadata(args, result_folder):
             "income_window": args.income_window,
             "loss_aversion": args.loss_aversion,
             "reference_alpha": args.reference_alpha,
+            "driver_state_dependence": args.driver_state_dependence,
+            "driver_kappa_mean": args.driver_kappa_mean,
+            "driver_kappa_delta": args.driver_kappa_delta,
             "theta_d": args.beta_driver,
             "run_class": args.run_class,
             "driver_params_source": getattr(args, "driver_params_used", None),
@@ -381,6 +384,11 @@ def get_arguments(argv):
     parser.add_argument('--income_window', type=int, default=30, help='T_omega, minutes of the driver income signal')
     parser.add_argument('--loss_aversion', type=float, default=1.0, help='Lambda (1 = no reference dependence)')
     parser.add_argument('--reference_alpha', type=float, default=0.0085, help='alpha_R per minute')
+    parser.add_argument('--driver_state_dependence', action='store_true',
+                        help='state-dependent online decision: stay online sigma(V/theta+kappa_on), go online '
+                             'sigma(V/theta+kappa_off); re-enter at the zone left (default off)')
+    parser.add_argument('--driver_kappa_mean', type=float, default=0.0, help='(kappa_on+kappa_off)/2, logit units')
+    parser.add_argument('--driver_kappa_delta', type=float, default=0.0, help='kappa_on-kappa_off, logit units')
     parser.add_argument('--driver_params_json', type=str, default=None,
                         help='NYC driver parameter JSON; overrides beta_driver, Lambda, alpha_R, T_d')
     parser.add_argument('--driver_params_scenario', type=str, default=None,
@@ -489,6 +497,8 @@ if __name__ == '__main__':
         v2_tag += '_Tw{}'.format(args.income_window)
     if args.loss_aversion != 1.0:
         v2_tag += '_L{}_aR{}'.format(tag_float(args.loss_aversion), tag_float(args.reference_alpha))
+    if args.driver_state_dependence:
+        v2_tag += '_SD{}_{}'.format(tag_float(args.driver_kappa_mean), tag_float(args.driver_kappa_delta))
     settings_tag += v2_tag
     if args.deterministic:
         settings_tag += "_deterministic"
