@@ -29,15 +29,20 @@ CLIP = 0.2          # P2S: |share - s*| <= 0.2
 
 
 def group_file(setting, k=K_GROUPS):
-    """Zone groups by origin-demand quantile (low ... high) of the training demand; K = 4 quartiles."""
+    """Zone groups for P2-K.  Grid (16 zones, 4 x 4 row-major): K = 4 spatial 2 x 2 blocks (spec section 14, T9);
+    set T2_GROUPS=demand for origin-demand quartiles instead."""
     import numpy as np
-    folder = (ROOT / DATA[setting]).resolve()
-    dd = np.load(folder / "dd_train.npy", mmap_mode="r")
-    per_origin = np.asarray(dd).reshape(dd.shape[0], dd.shape[1], -1).sum(axis=(0, 2)) if dd.ndim == 3 else np.asarray(dd).sum(0)
-    ranks = per_origin.argsort().argsort()
-    groups = (ranks * k // len(per_origin)).astype(int)
-    path = OUT / "groups_{}_k{}.npy".format(setting, k)
     OUT.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("T2_GROUPS", "block") == "block":
+        side = int(round(np.sqrt(16)))
+        groups = np.array([(z // side // 2) * 2 + (z % side) // 2 for z in range(side * side)])
+        path = OUT / "groups_{}_block2x2.npy".format(setting)
+    else:
+        folder = (ROOT / DATA[setting]).resolve()
+        dd = np.load(folder / "dd_train.npy", mmap_mode="r")
+        per_origin = np.asarray(dd).reshape(dd.shape[0], dd.shape[1], -1).sum(axis=(0, 2))
+        groups = (per_origin.argsort().argsort() * k // len(per_origin)).astype(int)
+        path = OUT / "groups_{}_k{}.npy".format(setting, k)
     np.save(path, groups)
     return path
 
