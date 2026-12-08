@@ -143,6 +143,7 @@ def write_metadata(args, result_folder):
             "driver_kappa_mean": args.driver_kappa_mean,
             "driver_earnings_signal": args.driver_earnings_signal,
             "driver_signal_scale": args.driver_signal_scale,
+            "driver_signal_demand": args.driver_signal_demand,
             "driver_kappa_delta": args.driver_kappa_delta,
             "driver_vp_floor": args.driver_vp_floor,
             "driver_preset": getattr(args, "driver_preset", None),
@@ -395,6 +396,8 @@ def get_arguments(argv):
                              'sigma(V/theta+kappa_off); re-enter at the zone left (default off)')
     parser.add_argument('--driver_earnings_signal', choices=['available', 'online'], default='available',
                         help='driver income signal: per available vehicle (default, V0) or per online vehicle')
+    parser.add_argument('--driver_signal_demand', choices=['served', 'entered'], default='served',
+                        help='income-signal numerator: dispatched fares (default) or plus fares of requests that leave unmatched')
     parser.add_argument('--driver_signal_scale', type=float, default=1.0,
                         help='c in h\'=c*h, theta\'=c*theta for the online signal (signal is divided by c)')
     parser.add_argument('--driver_kappa_mean', type=float, default=0.0, help='(kappa_on+kappa_off)/2, logit units')
@@ -524,6 +527,8 @@ if __name__ == '__main__':
         v2_tag += '_L{}_aR{}'.format(tag_float(args.loss_aversion), tag_float(args.reference_alpha))
     if args.driver_vp_floor > 0:
         v2_tag += '_VF{}'.format(tag_float(args.driver_vp_floor))
+    if args.driver_signal_demand != 'served':
+        v2_tag += '_SDm{}'.format(args.driver_signal_demand)
     if args.driver_earnings_signal != 'available':
         v2_tag += '_ES{}_{}'.format(args.driver_earnings_signal, tag_float(args.driver_signal_scale))
     if args.driver_state_dependence:

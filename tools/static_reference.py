@@ -21,6 +21,7 @@ SEARCH_SEEDS = (101, 102)
 EVAL_SEEDS = tuple(range(201, 221))     # 20 CRN test days, disjoint from search / validation seeds
 VALIDATION_SEEDS = (301, 302, 303)
 
+MINUTES = None   # None = whole dd_test (default, unchanged); NYC-242 T1 uses 2880-minute evaluations
 _STATE = {}
 
 
@@ -35,7 +36,7 @@ def evaluate(price, share, seeds, periods=1):
     n = scenario[0].shape[0]
     out = []
     for seed in seeds:
-        rec, nveh, _ = ev.run_policy(scenario, ev.StaticPolicy(n, price, share, periods), seed, config_kw)
+        rec, nveh, _ = ev.run_policy(scenario, ev.StaticPolicy(n, price, share, periods), seed, config_kw, minutes=MINUTES)
         out.append(ev.summarize(rec, nveh))
     return float(np.mean([m["profit"] for m in out])), out
 

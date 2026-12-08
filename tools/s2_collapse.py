@@ -7,23 +7,46 @@ Collapse = daily mean online vehicles below 25% of the median over seeds of the 
 Output: artifacts/v2_runs/s2_collapse/
 """
 import argparse
+import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import signal_lib as L  # noqa: E402
 import signal_diag as D  # noqa: E402
 
-OUT = L.WORK / "artifacts" / "v2_runs" / "s2_collapse"
+OUT = L.WORK / "artifacts" / "v2_runs" / ("signal_entered" if __import__("os").environ.get("R6") else "s2_collapse")
+CAL = bool(os.environ.get("CAL"))
 SHARES = (0.6, 0.7, 0.75, 0.8, 0.9)
 
 
-def series(setting, signal, share, seed, kw_over=None, model="sd"):
+def patch_reentry(eps):
+    """Diagnostic only (plan B): an offline driver goes online with probability at least eps per decision."""
+    import sim
+    if not getattr(sim.Environment, "_reentry_patched", False):
+        orig = sim.Environment.driver_online_probability
+
+        def prob(self, profile, currently_online=None):
+            p = orig(self, profile, currently_online)
+            return p if currently_online else max(p, sim.Environment._reentry_eps)
+        sim.Environment.driver_online_probability = prob
+        sim.Environment._reentry_patched = True
+    sim.Environment._reentry_eps = float(eps)
+
+
+def series(setting, signal, share, seed, kw_over=None, model="sd", demand="served", reentry=0.0):
+    patch_reentry(reentry)
     kw = D.model_kw(setting, model, signal)
+    if demand != "served":
+        kw["driver_signal_demand"] = demand
+    if CAL and demand == "entered":
+        kw["driver_kappa_mean"] = json.loads((L.WORK / "artifacts" / "v2_runs" / "signal_entered" / "entered_params.json").read_text())[setting]["kmean_entered"]
     kw.update(kw_over or {})
     scenario = L.scenario_of(setting)
     n = scenario[0].shape[0]
@@ -64,11 +87,11 @@ def repro(a):
 
 
 def _job(x):
-    setting, signal, share, seed, model = x
-    df, nveh, env = series(setting, signal, share, seed, model=model)
+    setting, signal, share, seed, model, demand, reentry = x
+    df, nveh, env = series(setting, signal, share, seed, model=model, demand=demand, reentry=reentry)
     n = len(df)
     last = df.iloc[-n // 4:]
-    return dict(setting=setting, model=model, signal=signal, share=share, seed=seed, fleet=nveh, mean_active=float(df.active.mean()),
+    return dict(setting=setting, model=model, demand=demand, reentry=reentry, signal=signal, share=share, seed=seed, fleet=nveh, mean_active=float(df.active.mean()),
                 min_active=int(df.active.min()), last_quarter_active=float(last.active.mean()),
                 served=float(df.served.sum() / (n / 1440.0)), min_active_after_240=int(df.active.iloc[240:].min()))
 
@@ -93,9 +116,14 @@ def dk(a):
 
 
 def _nights_job(x):
-    setting, signal, share, seed, days = x
+    setting, signal, share, seed, days, demand, reentry = x
+    patch_reentry(reentry)
     td, tt, vp, dd_test, dd_train = L.scenario_of(setting)
     kw = D.model_kw(setting, "sd", signal)
+    if demand != "served":
+        kw["driver_signal_demand"] = demand
+    if CAL and demand == "entered":
+        kw["driver_kappa_mean"] = json.loads((L.WORK / "artifacts" / "v2_runs" / "signal_entered" / "entered_params.json").read_text())[setting]["kmean_entered"]
     import numpy as np
     np.random.seed(seed)
     env = L.ev.make_env(td, tt, vp, L.ev.br_config(seed, **kw))
@@ -109,40 +137,38 @@ def _nights_job(x):
         _, sched = matcher(np.sum(env.pass_count, axis=(0, 2)), env.veh_count)
         env.step(L.ev._entry(env, rs, L.ev._round_fractional(rs, rates[t]), a_.price), sched, a_.price, a_.compensation)
         act[t] = env.active_veh
-    nights = []
-    for k in range(days + 1):  # minutes 23:00 .. 02:00 around each midnight, nights k = 1..days+1 ends at the day boundary
-        lo, hi = 1440 * (k + 1) - 60, min(1440 * (k + 1) + 120, len(rates))
-        if lo < len(rates):
-            nights.append(float(act[lo:hi].min()))
-    collapsed_at = next((int(np.argmax(act <= 0.1 * len(vp)) // 1440 + 1) for _ in [0] if (act <= 0.1 * len(vp)).any()), 0)
-    return dict(setting=setting, share=share, seed=seed, days=days, collapse_day=collapsed_at, min_active_by_night=nights, final_active=float(act[-1]))
+    daily = [float(act[1440 * k:1440 * (k + 1)].mean()) for k in range(days + 1)]
+    return dict(setting=setting, share=share, seed=seed, days=days, daily_mean_active=daily, min_active=float(act.min()), final_active=float(act[-1]))
 
 
 def nights(a):
     """Multi-night exposure: warm-up of `--days` days + the test day; the first day in which the fleet drops to <= 10%."""
-    jobs = [(a.setting, a.signal, a.share, sd, a.days) for sd in range(1, a.seeds + 1)]
+    jobs = [(a.setting, a.signal, a.share, sd, a.days, a.demand, a.reentry) for sd in range(1, a.seeds + 1)]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(_nights_job, jobs, chunksize=1))
     df = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT / "nights_{}_{}_s{}_d{}.csv".format(a.setting, a.signal, a.share, a.days), index=False)
-    print(a.setting, a.signal, "s =", a.share, "days of warm-up", a.days, " runs", len(df), " collapsed (<=10% of fleet) :", int((df.collapse_day > 0).sum()),
-          " collapse day histogram:", df.collapse_day.value_counts().sort_index().to_dict())
+    df.to_csv(OUT.parent / "signal_entered" / "nights_{}_{}_s{}_d{}_{}_B{}.csv".format(a.setting, a.signal, a.share, a.days, a.demand, a.reentry), index=False)
+    D_ = np.array(df.daily_mean_active.tolist())
+    coll = D_ < 0.25 * np.median(D_, axis=0)
+    print(a.setting, a.signal, "s =", a.share, a.demand, "B", a.reentry, "cal" if CAL else "", "| runs", len(df),
+          "| runs with a collapsed day:", int(coll.any(axis=1).sum()), "| collapsed days per day-index:", coll.sum(axis=0).tolist(),
+          "| median daily active:", np.round(np.median(D_, axis=0), 1).tolist())
 
 
 def freq(a):
     OUT.mkdir(parents=True, exist_ok=True)
-    jobs = [(st, sg, s, sd, a.model) for st in a.settings for sg in a.signals for s in a.shares for sd in range(1, a.seeds + 1)]
+    jobs = [(st, sg, s, sd, a.model, a.demand, a.reentry) for st in a.settings for sg in a.signals for s in a.shares for sd in range(1, a.seeds + 1)]
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(_job, jobs, chunksize=1))
     df = pd.DataFrame(rows)
-    tag = "_".join(a.settings) + a.tag +  ("" if a.model == "sd" else "_" + a.model)
+    tag = "_".join(a.settings) + ("" if a.demand == "served" else "_entered") + ("" if not a.reentry else "_B{}".format(a.reentry)) + ("_cal" if CAL else "") + a.tag +  ("" if a.model == "sd" else "_" + a.model)
     df.to_csv(OUT / "freq_{}_runs.csv".format(tag), index=False)
-    med = df.groupby(["setting", "model", "signal", "share"]).mean_active.transform("median")
+    med = df.groupby(["setting", "model", "demand", "reentry", "signal", "share"]).mean_active.transform("median")
     df["collapsed"] = df.mean_active < 0.25 * med
-    print(df.groupby(["setting", "model", "signal", "share"]).agg(n=("seed", "size"), median_active=("mean_active", "median"),
+    print(df.groupby(["setting", "model", "demand", "reentry", "signal", "share"]).agg(n=("seed", "size"), median_active=("mean_active", "median"),
                                                           min_active=("mean_active", "min"), collapsed=("collapsed", "sum")).round(2).to_string())
-    print(df.groupby(["setting", "model", "signal"]).collapsed.agg(["sum", "count", "mean"]).round(4).to_string())
+    print(df.groupby(["setting", "model", "demand", "reentry", "signal"]).collapsed.agg(["sum", "count", "mean"]).round(4).to_string())
     df.to_csv(OUT / "freq_{}_runs.csv".format(tag), index=False)
 
 
@@ -152,6 +178,6 @@ if __name__ == "__main__":
     ap.add_argument("--setting", default="S2"); ap.add_argument("--signal", default="available")
     ap.add_argument("--seed", type=int, default=10); ap.add_argument("--ref_seed", type=int, default=1); ap.add_argument("--share", type=float, default=0.7125)
     ap.add_argument("--settings", nargs="+", default=["S1", "S2", "S3"]); ap.add_argument("--signals", nargs="+", default=["available", "online"])
-    ap.add_argument("--shares", type=float, nargs="+", default=list(SHARES)); ap.add_argument("--model", default="sd"); ap.add_argument("--tag", default=""); ap.add_argument("--days", type=int, default=3); ap.add_argument("--seeds", type=int, default=20); ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--shares", type=float, nargs="+", default=list(SHARES)); ap.add_argument("--model", default="sd"); ap.add_argument("--demand", default="served"); ap.add_argument("--reentry", type=float, default=0.0); ap.add_argument("--tag", default=""); ap.add_argument("--days", type=int, default=3); ap.add_argument("--seeds", type=int, default=20); ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
     {"repro": repro, "freq": freq, "dk": dk, "nights": nights}[a.which](a)

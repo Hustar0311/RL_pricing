@@ -110,6 +110,11 @@ class Environment:
         self.earnings_signal = str(getattr(config, "driver_earnings_signal", "available"))
         if self.earnings_signal not in ("available", "online"):
             raise ValueError("driver_earnings_signal must be available or online")
+        # demand counted in the signal numerator: "served" (default) = fares of requests dispatched this minute;
+        # "entered" = plus the fares (as if served) of requests that leave unmatched this minute (after max_waiting rounds)
+        self.signal_demand = str(getattr(config, "driver_signal_demand", "served"))
+        if self.signal_demand not in ("served", "entered"):
+            raise ValueError("driver_signal_demand must be served or entered")
         self.signal_scale = float(getattr(config, "driver_signal_scale", 1.0))
         if self.signal_scale <= 0:
             raise ValueError("driver_signal_scale must be positive")
@@ -468,13 +473,24 @@ class Environment:
         self.avg_profit -= self.avg_profits[0] / self.income_window
         self.avg_profits[:-1] = self.avg_profits[1:]
         income_basis = compensation_basis_total if self.action_mode in ("joint", "share") else tot_profit
+        lost_basis = 0.0
+        if self.signal_demand == "entered":
+            # requests about to leave unmatched (oldest queue slot after this minute's dispatch), valued at the fare they
+            # would have paid when served; credited when they leave (so no request is counted twice)
+            waiting_last = self.pass_count[-1, :, :]
+            if waiting_last.any():
+                base = (self.alpha0 + self.alpha1 * self.travel_distance + self.beta1 * self.travel_time)
+                mult = (self.compensation_multipliers if self.action_mode in ("joint", "share") else self.pricing_multipliers)[-1, :]
+                lost_basis = float((waiting_last * base * mult[:, None]).sum())
+                income_basis = income_basis + lost_basis
         if self.earnings_signal == "online":
             # pay is booked at dispatch (same timing as the "available" signal); denominator = all online
             # vehicles (idle, carrying, repositioning) at the time of dispatch
-            income_denominator = self.active_veh + 1e-4
+            income_denominator = (max(self.active_veh, 1) if self.signal_demand == "entered" else self.active_veh) + 1e-4
             self.avg_profits[-1] = income_basis / income_denominator / self.signal_scale
         else:
-            income_denominator = np.sum(self.veh_count) + served_pass + 1e-4
+            income_denominator = ((max(np.sum(self.veh_count) + served_pass, 1) if self.signal_demand == "entered"
+                                   else np.sum(self.veh_count) + served_pass) + 1e-4)
             self.avg_profits[-1] = income_basis / income_denominator
         self.avg_profit += self.avg_profits[-1] / self.income_window
         self.zone_profit -= self.zone_profits[0, :] / 30
@@ -698,6 +714,7 @@ class Environment:
             "negative_margin_order_count": int(negative_margin_order_count),
             "negative_margin_total": float(negative_margin_total),
             "driver_income_basis": float(income_basis),
+            "driver_signal_lost_basis": float(lost_basis),
             "driver_income_denominator": float(income_denominator),
             "driver_income_window": np.asarray(self.avg_profits, dtype=float).copy(),
             "joint_action_enabled": self.action_mode in ("joint", "share"),

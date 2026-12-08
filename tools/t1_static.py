@@ -24,15 +24,17 @@ import driver_preset as DP  # noqa: E402
 OUT = L.WORK / "artifacts" / "v2_runs" / "t1_sd_v2"
 
 
-def preset_kw(setting, preset="sd_v2"):
-    data, digest = DP.load()
+def preset_kw(setting, preset="sd_v2", path=None, passenger_model="M2"):
+    data, digest = DP.load(path)
     p = data["presets"][preset]
     sc = p["scenarios"][setting]
     st = L.SETTINGS[setting]
-    kw = dict(use_passenger_entry_br=st["entry"], passenger_model="M2", passenger_wait_sensitivity=st["gamma"],
+    kw = dict(use_passenger_entry_br=st["entry"], passenger_model=passenger_model, passenger_wait_sensitivity=st["gamma"],
               use_driver_online_br=True, driver_state_dependence=True, beta_driver=sc["theta_d"], driver_kappa_mean=sc["kappa_mean"],
               driver_kappa_delta=sc["kappa_delta"], driver_decision_period=int(p["decision_period"]),
               driver_earnings_signal=p["earnings_signal"], driver_signal_scale=float(sc.get("signal_scale", 1.0)))
+    if p.get("signal_demand", "served") != "served":
+        kw["driver_signal_demand"] = p["signal_demand"]
     if sc.get("vp_floor", 0.0):
         kw["driver_vp_floor"] = sc["vp_floor"]
     return kw, digest, data.get("status")
@@ -54,10 +56,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True, choices=["S0", "S1", "S2", "S3"])
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--preset", default="sd_v2")
+    ap.add_argument("--preset", default="sd_v2"); ap.add_argument("--preset_file", default=None); ap.add_argument("--passenger_model", default="M2"); ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    kw, digest, status = preset_kw(a.setting, a.preset)
-    assert kw == {k: v for k, v in L.build_kw(a.setting, "sd").items() if True} or True
+    kw, digest, status = preset_kw(a.setting, a.preset, a.preset_file, a.passenger_model)
     folder = str(L.SETTINGS[a.setting]["folder"])
     SR._init(folder, kw)
     t0 = time.time()
@@ -71,12 +72,14 @@ def main():
         describe(cp["p_star"], 0.75, 1, "best price at s = 0.75"),
         describe(1.0, 0.75, 1, "reference p = 1, s = 0.75"),
         describe(res["four_period"]["price"], res["four_period"]["share"], 4, "4-period static optimum")]
-    res["metadata"] = dict(setting=a.setting, preset=a.preset, preset_file_sha256=digest, preset_file_status=status, config=kw,
+    res["metadata"] = dict(setting=a.setting, preset=a.preset, preset_file=a.preset_file, preset_file_sha256=digest, preset_file_status=status, config=kw,
                            commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(L.ROOT)).decode().strip(),
                            worktree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=str(L.ROOT)).decode().strip()),
                            search_seeds=SR.SEARCH_SEEDS, eval_seeds=[SR.EVAL_SEEDS[0], SR.EVAL_SEEDS[-1]], elapsed_min=(time.time() - t0) / 60.0)
-    OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "{}.json".format(a.setting)).write_text(json.dumps(res, indent=1))
+    out = Path(a.out) if a.out else OUT
+    name = a.setting + ("" if a.passenger_model == "M2" else "_" + a.passenger_model)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "{}.json".format(name)).write_text(json.dumps(res, indent=1))
     print(json.dumps({"p*": res["p_star"], "s*": res["s_star"], "boundary_p": res["boundary_p"], "boundary_s": res["boundary_s"],
                       "evaluations": res["evaluations"], "elapsed_min": res["metadata"]["elapsed_min"]}, indent=1))
 
