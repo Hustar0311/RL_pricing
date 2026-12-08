@@ -1,0 +1,10 @@
+{"defaults": ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", "2", "--seed", "5", "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
+              "--action_mode", "share", "--passenger_model", "M2", "--passenger_wait_sensitivity", "0.1", "--income_window", "30",
+              "--loss_aversion", "1.0", "--share_period", "30", "--batch_size", "32", "--device", "cuda", "--keep_checkpoints", "1",
+              "--run_class", "smoke", "--allow_draft_driver_params", "--disable_process_audit",
+              "--driver_preset", "sd_v2e", "--driver_preset_json", "configs/driver_model_v2e_draft.json"],
+ "jobs": [
+  {"name": "timing_nyc242_orig_p0",  "args": ["-d", "../RL_pricing_baseline/nyc_small/", "--driver_preset_scenario", "nyc242", "--share_policy", "P0", "-n", "tim_orig_p0"]},
+  {"name": "timing_nyc242_sb_p15",   "args": ["-d", "../scenarios/nyc242_sb/", "--driver_preset_scenario", "nyc242_sb", "--share_policy", "P1.5", "-n", "tim_sb_p15"]},
+  {"name": "timing_nyc242_sb_p2k",   "args": ["-d", "../scenarios/nyc242_sb/", "--driver_preset_scenario", "nyc242_sb", "--share_policy", "P2", "--share_groups", "../scenarios/nyc242_sb/groups_k4.npy", "-n", "tim_sb_p2k"]}
+ ]}
