@@ -21,21 +21,50 @@ DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/"}
 GAMMA = {"S0": "0.1", "S1": "0.5"}
 
 
+VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N")}
+K_GROUPS = 4
+NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
+LR_SCALE = 0.1      # P2S: share-row actor update x 0.1
+CLIP = 0.2          # P2S: |share - s*| <= 0.2
+
+
+def group_file(setting, k=K_GROUPS):
+    """Zone groups by origin-demand quantile (low ... high) of the training demand; K = 4 quartiles."""
+    import numpy as np
+    folder = (ROOT / DATA[setting]).resolve()
+    dd = np.load(folder / "dd_train.npy", mmap_mode="r")
+    per_origin = np.asarray(dd).reshape(dd.shape[0], dd.shape[1], -1).sum(axis=(0, 2)) if dd.ndim == 3 else np.asarray(dd).sum(0)
+    ranks = per_origin.argsort().argsort()
+    groups = (ranks * k // len(per_origin)).astype(int)
+    path = OUT / "groups_{}_k{}.npy".format(setting, k)
+    OUT.mkdir(parents=True, exist_ok=True)
+    np.save(path, groups)
+    return path
+
+
 def build(a):
+    share_policy, variant = VARIANTS[a.policy]
+    tag = "t2" + variant + ("" if a.seed == 5 else "s{}".format(a.seed))
     name = "t2_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed)
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
             "--action_mode", "share", "--passenger_model", a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
             "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", "cpu",
-            "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", a.policy,
-            "--driver_preset", "sd_v2e", "--driver_preset_json", str(PRESET), "--driver_preset_scenario", a.setting, "-n", "t2"]
+            "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
+            "--driver_preset", "sd_v2e", "--driver_preset_json", str(PRESET), "--driver_preset_scenario", a.setting, "-n", tag]
+    if a.policy == "P2K":
+        args += ["--share_groups", str(group_file(a.setting))]
+    if a.policy == "P2S":
+        args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
+    if a.policy == "P2N":
+        args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
         t1 = json.loads((WORK / "artifacts" / "v2_runs" / "t1_r6" / "{}.json".format(a.setting)).read_text())
-        start = dict(p_star=t1["const_p_s075"]["p_star"] if a.policy == "P0" else t1["p_star"], s_star=0.75 if a.policy == "P0" else t1["s_star"])
+        start = dict(p_star=t1["const_p_s075"]["p_star"] if share_policy == "P0" else t1["p_star"], s_star=0.75 if share_policy == "P0" else t1["s_star"])
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / "{}_start.json".format(name)
         path.write_text(json.dumps(start))
         args += ["--residual_start", str(path), "--residual_zero_init"]
-        if a.policy == "P1":
+        if share_policy == "P1":
             args += ["--kappa_init", str(start["s_star"])]
     return name, args
 
@@ -43,7 +72,7 @@ def build(a):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True, choices=list(DATA))
-    ap.add_argument("--policy", required=True, choices=["P0", "P1", "P2"])
+    ap.add_argument("--policy", required=True, choices=list(VARIANTS))
     ap.add_argument("--start", required=True, choices=["cold", "warm"])
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--epochs", type=int, default=100)
@@ -53,7 +82,8 @@ def main():
     name, args = build(a)
     OUT.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, str(ROOT / "main.py")] + args + (["--dry_run"] if a.dry_run else [])
-    env = dict(os.environ, OMP_NUM_THREADS="5", MKL_NUM_THREADS="5", TMPDIR=str(WORK / "tmp"))
+    omp = os.environ.get("T2_OMP", "5")
+    env = dict(os.environ, OMP_NUM_THREADS=omp, MKL_NUM_THREADS=omp, TMPDIR=str(WORK / "tmp"))
     t0 = time.time()
     with open(OUT / "{}.log".format(name), "w") as log:
         rc = subprocess.run(cmd, cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=env).returncode

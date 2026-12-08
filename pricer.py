@@ -240,7 +240,15 @@ class TD3(Pricer):
             actor_norm = torch.nn.utils.clip_grad_norm_(self.actor.parameters(), MAX_GRAD_NORM_ACTOR)
             if not torch.isfinite(actor_norm):
                 raise FloatingPointError("non-finite TD3 actor gradient")
+            scale = getattr(self, "share_actor_lr_scale", 1.0)
+            if share and scale != 1.0:
+                last = self.actor.linears[-1]
+                n_price = self.num_price
+                before = (last.weight.data[n_price:].clone(), last.bias.data[n_price:].clone())
             self.actor_optim.step()
+            if share and scale != 1.0:
+                last.weight.data[n_price:] = before[0] + scale * (last.weight.data[n_price:] - before[0])
+                last.bias.data[n_price:] = before[1] + scale * (last.bias.data[n_price:] - before[1])
             if share and self.kappa is not None:
                 self.kappa_optim.step()  # no gradient clipping for kappa
                 self.kappa.project()

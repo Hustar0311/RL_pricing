@@ -216,7 +216,26 @@ def selected_epoch(args):
     return args.n_epochs
 
 
+def crn_evaluate(env, controller, train_rates, test_rates, args):
+    """Round 7: score the frozen policy on the 20 CRN test days of the static references (seeds 201-220); writes crn_test.json."""
+    import evaluation as ev
+    epoch = args.eval_epoch if args.eval_epoch else selected_epoch(args)
+    load_checkpoint(controller, env, args, epoch, training=False)
+    controller.pricer.eval()
+    _, test_days = ev.day_plan(len(test_rates))
+    scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
+                                  train_rates, test_rates, ev.TEST_SEEDS, test_days)
+    keys = ("profit", "orders", "driver_hourly", "mean_active", "take_rate", "low_supply_minutes", "mean_price", "mean_share")
+    out = dict(epoch=int(epoch), seeds=list(ev.TEST_SEEDS), profits=[float(m["profit"]) for m in scores],
+               **{k: [float(m[k]) for m in scores] for k in keys if all(k in m for m in scores)})
+    path = Path(args.store_res_folder) / "crn_test_epoch{}.json".format(epoch)
+    path.write_text(json.dumps(out, indent=1))
+    return out
+
+
 def evaluate_joint(env, controller, train_rates, test_rates, args):
+    if getattr(args, "crn_test", False):
+        return crn_evaluate(env, controller, train_rates, test_rates, args)
     load_checkpoint(controller, env, args, selected_epoch(args), training=False)
     controller.pricer.eval()
     repeats = [args.trace_test_k] if args.enable_visual_trace and args.trace_only and args.trace_test_k > 0 else range(1, 6)

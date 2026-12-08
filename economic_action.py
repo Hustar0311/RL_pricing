@@ -28,6 +28,7 @@ class ActionSpec:
     share_max: float = 1.2
     price_center: tuple = None      # p* (scalar or per zone) for the residual form
     share_center: tuple = None      # s* (scalar or per zone) for the residual form
+    share_residual_clip: float = 0.0  # round 7: |share - centre| <= clip in the residual form (0 = off, default)
 
     def __post_init__(self):
         if self.mode not in {"price_only", "joint", "share"}:
@@ -96,7 +97,10 @@ class ActionSpec:
         v0, offsets = value[n], value[n + 1:]
         spread = R * offsets[self.group_map]
         if self.residual:
-            share = self._center(self.share_center) + R * v0 + spread
+            delta = R * v0 + spread
+            if self.share_residual_clip > 0:
+                delta = np.clip(delta, -self.share_residual_clip, self.share_residual_clip)
+            share = self._center(self.share_center) + delta
         else:
             share = to_share(v0) + spread
         return np.clip(share, self.share_min, self.share_max)
@@ -133,6 +137,7 @@ class ActionSpec:
                 "group_map": [int(g) for g in self.group_map],
                 "price_bounds": [1.0 / 3.0, 3.0], "share_bounds": [self.share_min, self.share_max],
                 "residual": self.residual,
+                **({"share_residual_clip": float(self.share_residual_clip)} if self.share_residual_clip > 0 else {}),
                 "price_center": None if not self.residual else [float(x) for x in self._center(self.price_center)],
                 "share_center": None if not self.residual else [float(x) for x in self._center(self.share_center)],
                 "transform": "logarithmic_price_linear_share", "lock_time": "request",

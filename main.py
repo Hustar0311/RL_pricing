@@ -254,7 +254,8 @@ def build_share_spec(args):
             share_center = share_center * args.num_zone
     return ActionSpec(args.num_zone, 'share', share_policy=args.share_policy, share_groups=groups,
                       share_min=args.share_min, share_max=args.share_max,
-                      price_center=price_center, share_center=share_center)
+                      price_center=price_center, share_center=share_center,
+                      share_residual_clip=getattr(args, 'share_residual_clip', 0.0))
 
 
 def dry_run_report(args, run_folder, model_folder, res_folder):
@@ -422,6 +423,15 @@ def get_arguments(argv):
     parser.add_argument('--keep_checkpoints', type=int, default=0,
                         help='keep only the latest N epoch checkpoints (+ the validation-selected one); 0 keeps all')
     parser.add_argument('--eval_checkpoint', choices=['last', 'best'], default='last')
+    parser.add_argument('--share_residual_clip', type=float, default=0.0,
+                        help='share mode with --residual_start: clip the share offset from s* to +-X (0 = off)')
+    parser.add_argument('--share_noise_scale', type=float, default=1.0,
+                        help='share mode: multiply the exploration noise on the share dims by X (1 = unchanged)')
+    parser.add_argument('--share_actor_lr_scale', type=float, default=1.0,
+                        help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
+    parser.add_argument('--crn_test', action='store_true', default=False,
+                        help='joint/share test mode: score the checkpoint on the 20 CRN test days (seeds 201-220) and write crn_test_epoch<N>.json')
+    parser.add_argument('--eval_epoch', type=int, default=0, help='with --crn_test: checkpoint epoch (0 = validation-selected / last)')
     parser.add_argument('--dry_run', action='store_true', default=False,
                         help='check configuration, data files and output paths, print a JSON report and exit (no training)')
     parser.add_argument('--train_minutes', type=int, default=0,
@@ -713,6 +723,8 @@ if __name__ == '__main__':
             action_mode=args.action_mode, compensation_min=args.compensation_min, compensation_max=args.compensation_max,
             action_spec=getattr(args, 'action_spec', None), share_period=args.share_period,
             kappa_init=args.kappa_init, kappa_lr=args.kappa_lr)
+        controller.share_noise_scale = args.share_noise_scale
+        controller.pricer.share_actor_lr_scale = args.share_actor_lr_scale
         if is_train_mode:
             start_sync = safe_cuda_synchronize(args.device)
             start_time, start_counter = datetime.now(), time.perf_counter()

@@ -237,6 +237,8 @@ class Platform:
                     noise = self.noise.sum(0, keepdim=True)
                 if not update:
                     noise[:, n_price:] = 0.0
+                elif getattr(self, "share_noise_scale", 1.0) != 1.0:
+                    noise[:, n_price:] = noise[:, n_price:] * self.share_noise_scale
                 action = action + noise
             action = action.clamp(-1, 1)
             if width:
