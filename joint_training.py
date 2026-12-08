@@ -224,9 +224,10 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
 
 def selected_epoch(args):
     if getattr(args, "eval_checkpoint", "last") == "best":
-        path = Path(args.store_res_folder) / "validation_log.json"
-        if path.exists():
-            return int(json.loads(path.read_text())["best_epoch"])
+        for folder in (Path(args.store_res_folder), Path(str(args.store_res_folder).replace("/tests/", "/results/", 1))):
+            path = folder / "validation_log.json"   # test mode stores its output under tests/, the validation log of the run is under results/
+            if path.exists():
+                return int(json.loads(path.read_text())["best_epoch"])
     return args.n_epochs
 
 
