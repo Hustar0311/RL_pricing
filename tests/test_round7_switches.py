@@ -27,7 +27,7 @@ class ResidualClipTest(unittest.TestCase):
 
     def test_default_flags(self):
         a = main_mod.get_arguments(["--data_folder", "x"])
-        self.assertEqual((a.share_residual_clip, a.share_noise_scale, a.share_actor_lr_scale, a.crn_test), (0.0, 1.0, 1.0, False))
+        self.assertEqual((a.share_residual_clip, a.share_noise_scale, a.share_actor_lr_scale, a.crn_test, a.log_action_stats), (0.0, 1.0, 1.0, False, False))
 
 
 class NoiseScaleTest(unittest.TestCase):

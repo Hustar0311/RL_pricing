@@ -21,7 +21,7 @@ DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/"}
 GAMMA = {"S0": "0.1", "S1": "0.5"}
 
 
-VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N")}
+VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D")}
 K_GROUPS = 4
 NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
 LR_SCALE = 0.1      # P2S: share-row actor update x 0.1
@@ -55,6 +55,8 @@ def build(a):
         args += ["--share_groups", str(group_file(a.setting))]
     if a.policy == "P2S":
         args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
+    if a.policy == "P2D":
+        args += ["--log_action_stats"]
     if a.policy == "P2N":
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":

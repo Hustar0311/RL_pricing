@@ -429,6 +429,8 @@ def get_arguments(argv):
                         help='share mode: multiply the exploration noise on the share dims by X (1 = unchanged)')
     parser.add_argument('--share_actor_lr_scale', type=float, default=1.0,
                         help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
+    parser.add_argument('--log_action_stats', action='store_true', default=False,
+                        help='share mode training: write per-epoch executed price / share statistics by zone to action_stats.jsonl')
     parser.add_argument('--crn_test', action='store_true', default=False,
                         help='joint/share test mode: score the checkpoint on the 20 CRN test days (seeds 201-220) and write crn_test_epoch<N>.json')
     parser.add_argument('--eval_epoch', type=int, default=0, help='with --crn_test: checkpoint epoch (0 = validation-selected / last)')

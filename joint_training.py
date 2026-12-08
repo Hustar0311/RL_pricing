@@ -123,6 +123,7 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
         compensation_sum, compensation_min, compensation_max = 0.0, float('inf'), 0.0
         share_sum, share_min, share_max = 0.0, float('inf'), 0.0
         state = image = action_tensor = None
+        astat = dict(n=0, price=0.0, share=0.0, share_sq=0.0, share_cross_std=0.0) if getattr(args, 'log_action_stats', False) else None
         interval_reward = 0.0
         decision_t = 0
         for t in range(len(rates)):
@@ -133,6 +134,12 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
                 action_tensor = controller.prices.clone()
                 decision_t, interval_reward = absolute_t, 0.0
             outcome = _advance(env, controller, rates[t], action, args)
+            if astat is not None and getattr(action, "share", None) is not None:
+                astat["n"] += 1
+                astat["price"] = astat["price"] + np.asarray(action.price, dtype=float)
+                astat["share"] = astat["share"] + np.asarray(action.share, dtype=float)
+                astat["share_sq"] = astat["share_sq"] + np.asarray(action.share, dtype=float) ** 2
+                astat["share_cross_std"] += float(np.std(action.share))
             current_economics = economic_metrics(env, action)
             for key in ECONOMIC_TOTALS:
                 economics[key] += current_economics[key]
@@ -174,6 +181,13 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
             row.update(share_mean=share_sum/len(rates), share_min=share_min, share_max=share_max)
             if controller.pricer.kappa is not None:
                 row.update(kappa=float(controller.pricer.kappa.value.detach()))
+        if astat is not None and astat["n"]:
+            n = astat["n"]
+            mean_s = astat["share"] / n
+            with open(Path(args.store_res_folder) / "action_stats.jsonl", "a") as handle:
+                handle.write(json.dumps(dict(epoch=epoch + 1, price_by_zone=(astat["price"] / n).tolist(), share_by_zone=mean_s.tolist(),
+                                             share_time_std_by_zone=np.sqrt(np.maximum(astat["share_sq"] / n - mean_s ** 2, 0.0)).tolist(),
+                                             share_cross_zone_std=astat["share_cross_std"] / n)) + "\n")
         history.append(row)
         metrics = dict(controller.pricer.last_metrics)
         metrics.update(epoch=epoch, critic_updates=controller.pricer.critic_updates,
