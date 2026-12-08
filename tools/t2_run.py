@@ -34,7 +34,9 @@ def build(a):
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / "{}_start.json".format(name)
         path.write_text(json.dumps(start))
-        args += ["--residual_start", str(path)]
+        args += ["--residual_start", str(path), "--residual_zero_init"]
+        if a.policy == "P1":
+            args += ["--kappa_init", str(start["s_star"])]
     return name, args
 
 

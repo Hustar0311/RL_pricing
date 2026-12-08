@@ -64,6 +64,15 @@ def prune_checkpoints(args, epoch, keep, protect=None):
             path.unlink()
 
 
+def zero_actor_output(pricer):
+    """Warm start (switch --residual_zero_init): zero the last actor layer so that the residual action equals the centre (p*, s*) at
+    initialisation; the target actor is synchronised.  Default off (Glorot output, step-identical)."""
+    last = pricer.actor.linears[-1]
+    last.weight.data.zero_()
+    last.bias.data.zero_()
+    pricer.actor_target.load_state_dict(pricer.actor.state_dict())
+
+
 def validate(env, controller, train_rates, test_rates, args):
     """Mean profit of the frozen policy over the 3 validation days (checkpoint selection only)."""
     import evaluation as ev
@@ -87,6 +96,8 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
         load_checkpoint(controller, env, args, args.resume)
     else:
         controller.pricer.initialize(torch.Generator().manual_seed(args.seed))
+        if getattr(args, "residual_zero_init", False):
+            zero_actor_output(controller.pricer)
         if args.device == "cuda":
             controller.pricer.cuda()
         _warmup(env, controller, rates, args, "train")

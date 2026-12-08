@@ -327,6 +327,8 @@ def get_arguments(argv):
     parser.add_argument('--share_max', type=float, default=1.2)
     parser.add_argument('--kappa_init', type=float, default=0.75)
     parser.add_argument('--kappa_lr', type=float, default=1e-2, help='independent optimiser of the P1 scalar kappa (not clipped)')
+    parser.add_argument('--residual_zero_init', action='store_true',
+                        help='with --residual_start: zero the last actor layer so the initial action equals the static optimum (default off)')
     parser.add_argument('--residual_start', type=str, default=None,
                         help='JSON {"p_star": scalar|list, "s_star": scalar|list} enabling the residual form around a static optimum')
     parser.add_argument('--compensation_min', type=float, default=0.5)
