@@ -5,6 +5,14 @@ from economic_action import validate_control
 class Environment:
     def __init__(self, travel_distance, travel_time, veh_profile, num_zone, max_waiting=5, frequency=1, br_config=None):
         assert num_zone == travel_distance.shape[0] and num_zone == travel_time.shape[0]
+        # external-opportunity floor on the reserve income vp (same units as omega, USD per vehicle-minute of the
+        # income signal): vp'_n = max(vp_n, f).  0 = off (original vp, step-identical).
+        vp_floor = float(getattr(br_config, "driver_vp_floor", 0.0) or 0.0)
+        if vp_floor < 0:
+            raise ValueError("driver_vp_floor must be >= 0")
+        if vp_floor > 0:
+            veh_profile = np.maximum(np.asarray(veh_profile, dtype=float), vp_floor)
+        self.vp_floor = vp_floor
         self.travel_distance = travel_distance
         self.travel_time = travel_time
         self.veh_profiles = veh_profile

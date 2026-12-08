@@ -12,6 +12,7 @@ import random
 import subprocess
 from economic_action import ActionSpec
 import driver_params
+import driver_preset
 import data_loading
 from datetime import datetime
 import torch
@@ -143,6 +144,9 @@ def write_metadata(args, result_folder):
             "driver_earnings_signal": args.driver_earnings_signal,
             "driver_signal_scale": args.driver_signal_scale,
             "driver_kappa_delta": args.driver_kappa_delta,
+            "driver_vp_floor": args.driver_vp_floor,
+            "driver_preset": getattr(args, "driver_preset", None),
+            "driver_preset_file_sha256": getattr(args, "driver_preset_sha256", None),
             "theta_d": args.beta_driver,
             "run_class": args.run_class,
             "driver_params_source": getattr(args, "driver_params_used", None),
@@ -395,6 +399,15 @@ def get_arguments(argv):
                         help='c in h\'=c*h, theta\'=c*theta for the online signal (signal is divided by c)')
     parser.add_argument('--driver_kappa_mean', type=float, default=0.0, help='(kappa_on+kappa_off)/2, logit units')
     parser.add_argument('--driver_kappa_delta', type=float, default=0.0, help='kappa_on-kappa_off, logit units')
+    parser.add_argument('--driver_vp_floor', type=float, default=0.0,
+                        help='external-opportunity floor f on the reserve income: vp\'=max(vp,f), same units as omega (0 = off)')
+    parser.add_argument('--driver_preset', type=str, default=None,
+                        help='named driver model from --driver_preset_json (e.g. sd_v2): sets state dependence, theta_d, '
+                             'kappa_mean/delta, T_d, earnings signal and (if listed) the vp floor for --driver_preset_scenario')
+    parser.add_argument('--driver_preset_json', type=str, default=None,
+                        help='preset file (default artifacts/nyc_driver_params/driver_model_v2_final_draft.json)')
+    parser.add_argument('--driver_preset_scenario', type=str, default='nyc242',
+                        help='scenario key inside the preset (nyc242, nyc30, S0, S1, S2, S3)')
     parser.add_argument('--driver_params_json', type=str, default=None,
                         help='NYC driver parameter JSON; overrides beta_driver, Lambda, alpha_R, T_d')
     parser.add_argument('--driver_params_scenario', type=str, default=None,
@@ -429,7 +442,13 @@ def get_arguments(argv):
                         help='record one visual trace frame every N simulation steps')
     parser.add_argument('--trace_only', action='store_true', default=False,
                         help='when existing test logs are present, rerun only the traced test without overwriting logs')
-    args = normalize_mechanism_flags(parser.parse_args(argv))
+    args = parser.parse_args(argv)
+    if args.driver_preset:
+        try:
+            driver_preset.apply_preset(args)
+        except (ValueError, KeyError, OSError) as exc:
+            parser.error(str(exc))
+    args = normalize_mechanism_flags(args)
     try:
         args.driver_params_used = driver_params.apply_to_args(args)
     except (ValueError, KeyError, OSError) as exc:
@@ -503,6 +522,8 @@ if __name__ == '__main__':
         v2_tag += '_Tw{}'.format(args.income_window)
     if args.loss_aversion != 1.0:
         v2_tag += '_L{}_aR{}'.format(tag_float(args.loss_aversion), tag_float(args.reference_alpha))
+    if args.driver_vp_floor > 0:
+        v2_tag += '_VF{}'.format(tag_float(args.driver_vp_floor))
     if args.driver_earnings_signal != 'available':
         v2_tag += '_ES{}_{}'.format(args.driver_earnings_signal, tag_float(args.driver_signal_scale))
     if args.driver_state_dependence:

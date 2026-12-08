@@ -10,7 +10,7 @@ import torch
 def contract(controller, args):
     keys = ["pricing_alg", "frequency", "position_encode", "od_permutation", "auto_correlation",
             "searching", "policy_delay", "forget", "share_period", "share_policy", "kappa_lr", "driver_decision_period",
-            "income_window", "loss_aversion", "reference_alpha", "driver_state_dependence", "driver_kappa_mean", "driver_kappa_delta", "driver_earnings_signal", "driver_signal_scale",
+            "income_window", "loss_aversion", "reference_alpha", "driver_state_dependence", "driver_kappa_mean", "driver_kappa_delta", "driver_earnings_signal", "driver_signal_scale", "driver_vp_floor",
             "seed", "br_random_seed", "data_folder",
             "actor_lr", "critic_lr", "batch_size", "update_frequency", "kernel_size", "stride", "pooling",
             "use_passenger_entry_br", "use_driver_online_br",

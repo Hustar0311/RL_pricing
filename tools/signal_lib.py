@@ -56,12 +56,16 @@ def load_params():
     return json.loads(PARAMS_JSON.read_text()) if PARAMS_JSON.exists() else {}
 
 
-def build_kw(setting, model, signal="available", c=1.0, kmean=None, kdelta=KDELTA):
+def build_kw(setting, model, signal="available", c=1.0, kmean=None, kdelta=KDELTA, floor=0.0, period=None, theta=None):
     st = SETTINGS[setting]
     kw = dict(use_passenger_entry_br=st["entry"], passenger_model="M2", passenger_wait_sensitivity=st["gamma"],
               use_driver_online_br=(model != "v0"), driver_decision_period=1 if model == "v0" else 30,
-              beta_driver=st["sd_theta"] if model == "sd" else st["theta"],
+              beta_driver=(st["sd_theta"] if model == "sd" else st["theta"]) if theta is None else theta,
               driver_earnings_signal=signal, driver_signal_scale=c)
+    if floor:
+        kw["driver_vp_floor"] = floor
+    if period is not None and model != "v0":
+        kw["driver_decision_period"] = period
     if model == "sd":
         kw.update(driver_state_dependence=True, driver_kappa_mean=st["kmean"] if kmean is None else kmean,
                   driver_kappa_delta=kdelta)
@@ -76,11 +80,27 @@ def run_one(setting, kw, share, seed, price=1.0, minutes=None):
     vp = scenario[2]
     minutes = minutes or st["minutes"]
     online_minutes = np.zeros(len(vp))
+    eps_acc = np.zeros(4)  # eps_SD numerator/denominator, eps_LR numerator/denominator
+    theta_d = kw.get("beta_driver", 1.0)
+    logit = kw.get("use_driver_online_br", False)
 
     def observer(env, t):
-        for v in env.veh_list:
-            if v.state != 2:
-                online_minutes[v.id] += 1
+        states = np.fromiter((v.state for v in env.veh_list), dtype=np.int8, count=len(env.veh_list))
+        online_minutes[:] += (states != 2)
+        if logit and t % 5 == 0:
+            om, vpe = env.avg_profit, np.asarray(env.veh_profiles)
+            z = (om - vpe) / theta_d
+            sd = env.driver_state_dependence
+            kap = np.where(states == 2, env.kappa_off, env.kappa_on) if sd else 0.0
+            sg = 1.0 / (1.0 + np.exp(-np.clip(z + kap, -60, 60)))
+            eps_acc[0] += (sg * (1 - sg) * om / theta_d).sum()
+            eps_acc[1] += sg.sum()
+            if sd:
+                sx = 1.0 / (1.0 + np.exp(-np.clip(z + env.kappa_off, -60, 60)))
+                cx = 1.0 / (1.0 + np.exp(-np.clip(z + env.kappa_on, -60, 60)))
+                pi = sx / (sx + 1 - cx)
+                eps_acc[2] += (pi * (1 - pi) * om / theta_d * ((1 - sx) + cx)).sum()
+                eps_acc[3] += pi.sum()
 
     rec, nveh, _ = ev.run_policy(scenario, ev.StaticPolicy(n, price, share), seed, kw, minutes=minutes, observer=observer)
     T = len(rec)
@@ -102,6 +122,9 @@ def run_one(setting, kw, share, seed, price=1.0, minutes=None):
         switches_per_vehicle_day=float(sw.sum() / (nveh * days)),
         omega_hourly=hourly(omega, "mean"), active_hourly=hourly(active, "mean"),
         switches_hourly=[float(sw[hr == h].sum() / days) for h in range(24)],
+        eps_sd=float(eps_acc[0] / eps_acc[1]) if eps_acc[1] > 0 else float("nan"),
+        eps_lr=float(eps_acc[2] / eps_acc[3]) if eps_acc[3] > 0 else float("nan"),
+        online_share_vp_le043=float(online_minutes[vp <= 0.43].mean() / T) if (vp <= 0.43).any() else float("nan"),
         vp_le0=int((vp <= 0).sum()), vp_le005=int((vp <= 0.05).sum()),
         online_share_vp_le0=float(online_minutes[vp <= 0].mean() / T) if (vp <= 0).any() else float("nan"),
         online_share_vp_le005=float(online_minutes[vp <= 0.05].mean() / T) if (vp <= 0.05).any() else float("nan"))
