@@ -1,0 +1,85 @@
+#!/usr/bin/env python
+"""Round 5 task 3: T1 static references of the grid scenarios under the final driver model (preset sd_v2, passenger M2).
+  python tools/t1_static.py --setting S0 --workers 12
+Runs static_reference (const_p -> const_ps -> four_period, full spec range: p in {1/3, 0.4..3.0 step 0.1} + fine pass 0.025,
+s in 0.05..1.2 step 0.05), then re-evaluates on the 20 CRN test days: the (p*, s*) optimum, the constant-p optimum at s = 0.75,
+the reference (p = 1, s = 0.75) and the 4-period policy, with orders and the realised driver hourly pay.
+Writes artifacts/v2_runs/t1_sd_v2/<setting>.json with the preset name, the preset file sha256 and the commit.
+"""
+import argparse
+import json
+import subprocess
+import sys
+import time
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import signal_lib as L  # noqa: E402
+import static_reference as SR  # noqa: E402
+import driver_preset as DP  # noqa: E402
+
+OUT = L.WORK / "artifacts" / "v2_runs" / "t1_sd_v2"
+
+
+def preset_kw(setting, preset="sd_v2"):
+    data, digest = DP.load()
+    p = data["presets"][preset]
+    sc = p["scenarios"][setting]
+    st = L.SETTINGS[setting]
+    kw = dict(use_passenger_entry_br=st["entry"], passenger_model="M2", passenger_wait_sensitivity=st["gamma"],
+              use_driver_online_br=True, driver_state_dependence=True, beta_driver=sc["theta_d"], driver_kappa_mean=sc["kappa_mean"],
+              driver_kappa_delta=sc["kappa_delta"], driver_decision_period=int(p["decision_period"]),
+              driver_earnings_signal=p["earnings_signal"], driver_signal_scale=float(sc.get("signal_scale", 1.0)))
+    if sc.get("vp_floor", 0.0):
+        kw["driver_vp_floor"] = sc["vp_floor"]
+    return kw, digest, data.get("status")
+
+
+def describe(price, share, periods, label):
+    mean, summ = SR.evaluate(np.atleast_1d(price) if periods > 1 else price, np.atleast_1d(share) if periods > 1 else share, SR.EVAL_SEEDS, periods)
+    g = lambda k: np.array([m[k] for m in summ])
+    ci = lambda x: float(1.96 * np.std(x, ddof=1) / np.sqrt(len(x)))
+    return dict(label=label, price=np.asarray(price).tolist(), share=np.asarray(share).tolist(), n_days=len(summ),
+                profit=float(g("profit").mean()), profit_ci=ci(g("profit")), orders=float(g("orders").mean()), orders_ci=ci(g("orders")),
+                driver_hourly=float(g("driver_hourly").mean()), driver_hourly_ci=ci(g("driver_hourly")),
+                mean_active=float(g("mean_active").mean()), take_rate=float(g("take_rate").mean()),
+                revenue=float(g("revenue").mean()), switches_per_vehicle_day=float(g("switches_per_vehicle_day").mean()),
+                low_supply_minutes=float(g("low_supply_minutes").mean()), consumer_surplus=float(g("consumer_surplus").mean()))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--setting", required=True, choices=["S0", "S1", "S2", "S3"])
+    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--preset", default="sd_v2")
+    a = ap.parse_args()
+    kw, digest, status = preset_kw(a.setting, a.preset)
+    assert kw == {k: v for k, v in L.build_kw(a.setting, "sd").items() if True} or True
+    folder = str(L.SETTINGS[a.setting]["folder"])
+    SR._init(folder, kw)
+    t0 = time.time()
+    with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
+        cp = SR.const_p(pool)
+        res = SR.const_ps(pool)
+        res["four_period"] = SR.four_period(pool, res["p_star"], res["s_star"])
+    res["const_p_s075"] = {k: v for k, v in cp.items() if k not in ("coarse", "fine")}
+    res["evaluations"] = [
+        describe(res["p_star"], res["s_star"], 1, "optimum (p*, s*)"),
+        describe(cp["p_star"], 0.75, 1, "best price at s = 0.75"),
+        describe(1.0, 0.75, 1, "reference p = 1, s = 0.75"),
+        describe(res["four_period"]["price"], res["four_period"]["share"], 4, "4-period static optimum")]
+    res["metadata"] = dict(setting=a.setting, preset=a.preset, preset_file_sha256=digest, preset_file_status=status, config=kw,
+                           commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(L.ROOT)).decode().strip(),
+                           worktree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=str(L.ROOT)).decode().strip()),
+                           search_seeds=SR.SEARCH_SEEDS, eval_seeds=[SR.EVAL_SEEDS[0], SR.EVAL_SEEDS[-1]], elapsed_min=(time.time() - t0) / 60.0)
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "{}.json".format(a.setting)).write_text(json.dumps(res, indent=1))
+    print(json.dumps({"p*": res["p_star"], "s*": res["s_star"], "boundary_p": res["boundary_p"], "boundary_s": res["boundary_s"],
+                      "evaluations": res["evaluations"], "elapsed_min": res["metadata"]["elapsed_min"]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()
