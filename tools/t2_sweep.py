@@ -14,6 +14,14 @@ QUEUE = {"t2_S1_{}_warm_seed{}".format(p, s) for p in ("P2K", "P2", "P1.5", "P0"
         {"t2_S0_{}_warm_seed{}".format(p, s) for p in ("P0", "P1", "P2") for s in (6, 7)}
 
 
+PREFIXES = OUT / "sweep_prefixes.txt"   # run-name prefixes of queue_run.py-managed queues (user authorisation 2026-12-09); re-read every loop
+
+
+def eligible(name):
+    pre = [l.strip() for l in PREFIXES.read_text().splitlines() if l.strip()] if PREFIXES.exists() else []
+    return name in QUEUE or any(name.startswith(x) for x in pre)
+
+
 def folders(args):
     out = subprocess.run([sys.executable, str(ROOT / "main.py")] + args + ["--dry_run"], cwd=str(ROOT), capture_output=True, text=True).stdout
     p = json.loads(out[out.index("{"):])["paths"]
@@ -86,10 +94,10 @@ def main():
                 continue
             last[r["name"]] = r
         for name, r in last.items():
-            if name in QUEUE and name not in done and r["exit_code"] == 0 and r["seconds"] > 600:
+            if eligible(name) and name not in done and r["exit_code"] == 0 and r["seconds"] > 600:
                 if sweep_finished(name, r["args"], a.dry_run):
                     done.add(name)
-        if a.dry_run or done >= QUEUE:
+        if a.dry_run:
             return
         time.sleep(300)
 
