@@ -1,0 +1,73 @@
+{
+ "status": "v2_final_draft_r7",
+ "date": "2026-12-08",
+ "note": "w = 0.25 variant of sd_v2e (round 7). NYC scenarios keep their w = 1 values (not recalibrated for w = 0.25 yet). round 6: sd_v2 with the 'entered' income signal (fares of unmatched leaving requests added to the numerator); S1-S3 kappa re-calibrated to the V0 online count at p=1,s=0.75; S0, nyc242, nyc30 unchanged (entered vs served within criterion). | round 7: added derived scenarios nyc30_sb / nyc242_sb (demand x m=2, vp x c). DRAFT: promotion to the formal preset waits for the round-7 gradient check decision.",
+ "presets": {
+  "sd_v2e_w025": {
+   "earnings_signal": "available",
+   "signal_demand": "entered",
+   "decision_period": 30,
+   "scenarios": {
+    "nyc242": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.0,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.8832,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S0": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.0,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S1": {
+     "theta_d": 1.0,
+     "kappa_mean": -0.712,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S2": {
+     "theta_d": 0.3,
+     "kappa_mean": -0.176,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S3": {
+     "theta_d": 0.1,
+     "kappa_mean": -1.7755,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30_sb": {
+     "theta_d": 0.435275,
+     "kappa_mean": 0.444096,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.176376,
+      "note": "calibrated with the served signal (sd_v2) at p=1,s=0.75; NYC is insensitive to the signal demand (<0.2%) at s=0.75, not re-checked at low s"
+     }
+    },
+    "nyc242_sb": {
+     "theta_d": 0.544094,
+     "kappa_mean": -0.036892,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.720471,
+      "note": "calibrated with the served signal (sd_v2) at p=1,s=0.75; NYC is insensitive to the signal demand (<0.2%) at s=0.75, not re-checked at low s"
+     }
+    }
+   },
+   "signal_unmet_weight": 0.25
+  }
+ }
+}
