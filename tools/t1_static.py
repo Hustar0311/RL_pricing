@@ -57,8 +57,13 @@ def main():
     ap.add_argument("--setting", required=True, choices=["S0", "S1", "S2", "S3"])
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--preset", default="sd_v2"); ap.add_argument("--preset_file", default=None); ap.add_argument("--passenger_model", default="M2"); ap.add_argument("--out", default=None)
+    ap.add_argument("--unmet_weight", type=float, default=1.0, help="diagnostic: weight w on unmatched fares in the entered signal; kappa_mean is read from r7_gradient/uw_params.json")
     a = ap.parse_args()
     kw, digest, status = preset_kw(a.setting, a.preset, a.preset_file, a.passenger_model)
+    if a.unmet_weight != 1.0:
+        uw = json.loads((L.WORK / "artifacts" / "v2_runs" / "r7_gradient" / "uw_params.json").read_text())["{}|{}".format(a.unmet_weight, a.setting)]
+        kw["driver_signal_unmet_weight"] = a.unmet_weight
+        kw["driver_kappa_mean"] = uw["kmean"]
     folder = str(L.SETTINGS[a.setting]["folder"])
     SR._init(folder, kw)
     t0 = time.time()
