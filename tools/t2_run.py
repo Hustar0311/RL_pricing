@@ -21,7 +21,11 @@ DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/"}
 GAMMA = {"S0": "0.1", "S1": "0.5"}
 
 
-VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D")}
+VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D"),
+            # round 7, w = 0.25 queue: S = stabilised (share-row actor lr x 0.1, residual clip +-0.2; P1: kappa_lr 0.001), always with --log_action_stats
+            "P1S": ("P1", "S1"), "P1.5S": ("P1.5", "S15"), "P2KS": ("P2", "K4S")}
+STAB = ("P1S", "P1.5S", "P2KS", "P2S")
+W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
 NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
 LR_SCALE = 0.1      # P2S: share-row actor update x 0.1
@@ -49,29 +53,36 @@ def group_file(setting, k=K_GROUPS):
 
 def build(a):
     share_policy, variant = VARIANTS[a.policy]
-    tag = "t2" + variant + ("" if a.seed == 5 else "s{}".format(a.seed))
-    name = "t2_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed)
+    w025 = a.w == 0.25
+    tag = "t2" + variant + ("W25" if w025 else "") + ("" if a.seed == 5 else "s{}".format(a.seed))
+    name = "t2_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed) if not w025 else "t2w25_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed)
+    preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
             "--action_mode", "share", "--passenger_model", a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
             "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", "cpu",
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
-            "--driver_preset", "sd_v2e", "--driver_preset_json", str(PRESET), "--driver_preset_scenario", a.setting, "-n", tag]
-    if a.policy == "P2K":
+            "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag]
+    if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
-    if a.policy == "P2S":
+    if a.policy in ("P2S", "P1.5S", "P2KS"):
         args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
+    if a.policy == "P1S":
+        args += ["--kappa_lr", "0.001"]
+    if a.policy in STAB:
+        args += ["--log_action_stats"]
     if a.policy == "P2D":
         args += ["--log_action_stats"]
     if a.policy == "P2N":
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
-        t1 = json.loads((WORK / "artifacts" / "v2_runs" / "t1_r6" / "{}.json".format(a.setting)).read_text())
+        t1dir = WORK / W025["t1"] if (w025 and a.setting != "S0") else WORK / "artifacts" / "v2_runs" / "t1_r6"   # S0: w barely matters (-0.7%), T1 of round 6 kept
+        t1 = json.loads((t1dir / "{}.json".format(a.setting)).read_text())
         start = dict(p_star=t1["const_p_s075"]["p_star"] if share_policy == "P0" else t1["p_star"], s_star=0.75 if share_policy == "P0" else t1["s_star"])
         OUT.mkdir(parents=True, exist_ok=True)
         path = OUT / "{}_start.json".format(name)
         path.write_text(json.dumps(start))
         args += ["--residual_start", str(path), "--residual_zero_init"]
-        if share_policy == "P1":
+        if share_policy == "P1":   # (also P1S)
             args += ["--kappa_init", str(start["s_star"])]
     return name, args
 
@@ -94,6 +105,7 @@ def main():
     ap.add_argument("--policy", required=True, choices=list(VARIANTS))
     ap.add_argument("--start", required=True, choices=["cold", "warm"])
     ap.add_argument("--seed", type=int, default=5)
+    ap.add_argument("--w", type=float, default=1.0, help="0.25: the w = 0.25 preset (sd_v2e_w025) and the T1 optimum of that preset; 1 = round-6 setting")
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--passenger_model", default="M2")
     ap.add_argument("--dry_run", action="store_true")

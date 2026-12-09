@@ -43,5 +43,6 @@ def apply_preset(args):
     args.driver_signal_scale = float(sc.get("signal_scale", 1.0))
     args.driver_vp_floor = float(sc.get("vp_floor", 0.0))
     args.driver_signal_demand = preset.get("signal_demand", "served")
+    args.driver_signal_unmet_weight = float(preset.get("signal_unmet_weight", 1.0))
     args.driver_preset_sha256 = digest
     return {"preset": args.driver_preset, "scenario": key, "sha256": digest}
