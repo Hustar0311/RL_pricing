@@ -19,7 +19,7 @@ import driver_preset as DP  # noqa: E402
 from signal_calibrate import secant  # noqa: E402
 
 OUT = L.WORK / "artifacts" / "v2_runs" / "nyc_uw"
-PRESET = L.WORK / "artifacts" / "nyc_driver_params" / "driver_model_v2e_draft.json"
+PRESET = L.ROOT / "configs" / "driver_model_v2e_draft.json"
 FOLDER = {"nyc30": "NYC30_M2", "nyc242": "NYC242_M2", "nyc30_sb": L.WORK / "scenarios" / "nyc30_sb", "nyc242_sb": L.WORK / "scenarios" / "nyc242_sb"}
 
 
