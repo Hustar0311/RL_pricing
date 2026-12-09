@@ -56,7 +56,7 @@ def load_params():
     return json.loads(PARAMS_JSON.read_text()) if PARAMS_JSON.exists() else {}
 
 
-def build_kw(setting, model, signal="available", c=1.0, kmean=None, kdelta=KDELTA, floor=0.0, period=None, theta=None, demand="served", passenger_model="M2"):
+def build_kw(setting, model, signal="available", c=1.0, kmean=None, kdelta=KDELTA, floor=0.0, period=None, theta=None, demand="served", passenger_model="M2", unmet_weight=1.0):
     st = SETTINGS[setting]
     kw = dict(use_passenger_entry_br=st["entry"], passenger_model=passenger_model, passenger_wait_sensitivity=st["gamma"],
               use_driver_online_br=(model != "v0"), driver_decision_period=1 if model == "v0" else 30,
@@ -66,6 +66,8 @@ def build_kw(setting, model, signal="available", c=1.0, kmean=None, kdelta=KDELT
         kw["driver_vp_floor"] = floor
     if demand != "served":
         kw["driver_signal_demand"] = demand
+        if unmet_weight != 1.0:
+            kw["driver_signal_unmet_weight"] = unmet_weight
     if period is not None and model != "v0":
         kw["driver_decision_period"] = period
     if model == "sd":

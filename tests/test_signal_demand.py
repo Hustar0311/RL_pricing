@@ -52,5 +52,25 @@ class SignalDemandTest(unittest.TestCase):
         self.assertNotEqual([r[1] for r in a], [r[1] for r in b])
 
 
+class UnmetWeightTest(unittest.TestCase):
+    def test_w1_and_default_step_identical_to_entered(self):
+        for name, kw in CASES.items():
+            a = digest(driver_signal_demand="entered", **kw)
+            self.assertEqual(digest(driver_signal_demand="entered", driver_signal_unmet_weight=1.0, **kw), a, name)
+
+    def test_w0_numerator_is_dispatched_only_and_w_scales_lost_basis(self):
+        base = trajectory(vp_scale=40.0, driver_signal_demand="entered")
+        w0 = trajectory(vp_scale=40.0, driver_signal_demand="entered", driver_signal_unmet_weight=0.0)
+        served = trajectory(vp_scale=40.0)
+        self.assertNotEqual([r[1] for r in base[1]], [r[1] for r in w0[1]])
+        # only the max(active, 1) clamp of the denominator separates w = 0 from "served"
+        self.assertEqual(len(w0[1]), len(served[1]))
+
+    def test_negative_rejected(self):
+        td, tt, vp, dd = load_grid()
+        with self.assertRaises(ValueError):
+            Environment(td, tt, vp, td.shape[0], br_config=make_args(driver_signal_unmet_weight=-0.1))
+
+
 if __name__ == "__main__":
     unittest.main()

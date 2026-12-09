@@ -115,6 +115,10 @@ class Environment:
         self.signal_demand = str(getattr(config, "driver_signal_demand", "served"))
         if self.signal_demand not in ("served", "entered"):
             raise ValueError("driver_signal_demand must be served or entered")
+        # weight w on the unmatched-request fares in the "entered" numerator (1 = entered as before; 0 = dispatched fares only)
+        self.signal_unmet_weight = float(getattr(config, "driver_signal_unmet_weight", 1.0))
+        if self.signal_unmet_weight < 0:
+            raise ValueError("driver_signal_unmet_weight must be non-negative")
         self.signal_scale = float(getattr(config, "driver_signal_scale", 1.0))
         if self.signal_scale <= 0:
             raise ValueError("driver_signal_scale must be positive")
@@ -474,6 +478,7 @@ class Environment:
         self.avg_profits[:-1] = self.avg_profits[1:]
         income_basis = compensation_basis_total if self.action_mode in ("joint", "share") else tot_profit
         lost_basis = 0.0
+        lost_basis_raw = 0.0
         if self.signal_demand == "entered":
             # requests about to leave unmatched (oldest queue slot after this minute's dispatch), valued at the fare they
             # would have paid when served; credited when they leave (so no request is counted twice)
@@ -481,7 +486,8 @@ class Environment:
             if waiting_last.any():
                 base = (self.alpha0 + self.alpha1 * self.travel_distance + self.beta1 * self.travel_time)
                 mult = (self.compensation_multipliers if self.action_mode in ("joint", "share") else self.pricing_multipliers)[-1, :]
-                lost_basis = float((waiting_last * base * mult[:, None]).sum())
+                lost_basis_raw = float((waiting_last * base * mult[:, None]).sum())
+                lost_basis = self.signal_unmet_weight * lost_basis_raw
                 income_basis = income_basis + lost_basis
         if self.earnings_signal == "online":
             # pay is booked at dispatch (same timing as the "available" signal); denominator = all online
@@ -715,6 +721,7 @@ class Environment:
             "negative_margin_total": float(negative_margin_total),
             "driver_income_basis": float(income_basis),
             "driver_signal_lost_basis": float(lost_basis),
+            "driver_signal_lost_basis_raw": float(lost_basis_raw),
             "driver_income_denominator": float(income_denominator),
             "driver_income_window": np.asarray(self.avg_profits, dtype=float).copy(),
             "joint_action_enabled": self.action_mode in ("joint", "share"),
