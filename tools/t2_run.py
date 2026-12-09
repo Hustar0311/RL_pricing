@@ -76,6 +76,18 @@ def build(a):
     return name, args
 
 
+def guard_existing(args, name):
+    """Refuse to start when the run's model folder already holds checkpoints (stale files would be mixed into the new run)."""
+    out = subprocess.run([sys.executable, str(ROOT / "main.py")] + args + ["--dry_run"], cwd=str(ROOT), capture_output=True, text=True).stdout
+    try:
+        folder = Path(json.loads(out[out.index("{"):])["paths"]["models"])
+    except ValueError:
+        return
+    old = sorted(folder.rglob("joint_checkpoint_*.pt"))
+    if old:
+        sys.exit("{}: {} checkpoint(s) already in {} -- refusing to start; use a new run name/seed or pass --resume N".format(name, len(old), folder))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True, choices=list(DATA))
@@ -85,9 +97,14 @@ def main():
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--passenger_model", default="M2")
     ap.add_argument("--dry_run", action="store_true")
+    ap.add_argument("--resume", type=int, default=0, help="resume from this epoch's checkpoint; without it an output folder that already holds checkpoints is an error")
     a = ap.parse_args()
     name, args = build(a)
     OUT.mkdir(parents=True, exist_ok=True)
+    if a.resume:
+        args += ["--resume", str(a.resume)]
+    else:
+        guard_existing(args, name)
     cmd = [sys.executable, str(ROOT / "main.py")] + args + (["--dry_run"] if a.dry_run else [])
     omp = os.environ.get("T2_OMP", "5")
     env = dict(os.environ, OMP_NUM_THREADS=omp, MKL_NUM_THREADS=omp, TMPDIR=str(WORK / "tmp"))
