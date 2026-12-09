@@ -114,6 +114,8 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
     diagnostics = []
     validation_path = Path(args.store_res_folder) / "validation_log.json"
     validation = json.loads(validation_path.read_text()) if args.resume and validation_path.exists() else []
+    if isinstance(validation, dict):   # the file stores {"history": [...], "best_epoch": e}
+        validation = validation["history"]
     for epoch in range(args.resume, args.n_epochs):
         epoch_clock = time.perf_counter()
         actor_before, critic_before = _parameter_vector(controller.pricer.actor), _parameter_vector(controller.pricer.critic)
