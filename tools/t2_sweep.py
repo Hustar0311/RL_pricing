@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """Round 7 housekeeping for the T2 queue (authorised: only runs of this queue that ended normally; nothing else is touched).
-  python tools/t2_sweep.py --loop      every 5 min: for each finished queue run (registry exit 0, seconds > 3000, train_log_100.csv present)
+  python tools/t2_sweep.py --loop      every 5 min: for each finished queue run (registry exit 0, seconds > 600, train_log_100.csv present)
                                        delete every epoch checkpoint except the validation-selected one (joint_checkpoint_<e>.pt, *_<e>.pkl, *_<e>.json)
   python tools/t2_sweep.py --stale NAME   delete files of that run's folders older than the run's start file (leftovers of an earlier run)
 Every deletion is listed with sizes in artifacts/v2_runs/t2/deleted_manifest.txt BEFORE the files are removed.  --dry_run only lists."""
@@ -86,7 +86,7 @@ def main():
                 continue
             last[r["name"]] = r
         for name, r in last.items():
-            if name in QUEUE and name not in done and r["exit_code"] == 0 and r["seconds"] > 3000:
+            if name in QUEUE and name not in done and r["exit_code"] == 0 and r["seconds"] > 600:
                 if sweep_finished(name, r["args"], a.dry_run):
                     done.add(name)
         if a.dry_run or done >= QUEUE:
