@@ -46,10 +46,14 @@ def sweep_finished(name, args, dry):
     if best is None:
         return False
     keep = {"joint_checkpoint_{}.pt".format(best)}
+    last = int(args[args.index("--n_epochs") + 1]) if "_P1S" in name else None   # P1S: last epoch is also kept (kappa-drift diagnosis, user request 2026-12-09)
+    if last is not None:
+        keep.add("joint_checkpoint_{}.pt".format(last))
     files = []
     for p in models.iterdir():
         m = re.search(r"_(\d+)\.(pt|pkl|json)$", p.name)
         if m and p.is_file() and p.name not in keep and not p.name.endswith("_{}.pkl".format(best)) and not p.name.endswith("_{}.json".format(best)) \
+                and not (last is not None and re.search(r"_{}\.(pt|pkl|json)$".format(last), p.name)) \
                 and (p.name.startswith("joint_checkpoint_") or p.suffix in (".pkl", ".json") and not p.name.startswith("validation")):
             files.append(p)
     if not dry:

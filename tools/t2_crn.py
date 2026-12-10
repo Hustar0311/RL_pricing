@@ -22,8 +22,9 @@ def main():
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--epochs", type=int, nargs="+", default=[0])
     ap.add_argument("--n_epochs", type=int, default=100)
+    ap.add_argument("--w", type=float, default=1.0)
     a = ap.parse_args()
-    name, args = R.build(SimpleNamespace(setting=a.setting, policy=a.policy, start=a.start, seed=a.seed, epochs=a.n_epochs, passenger_model="M2"))
+    name, args = R.build(SimpleNamespace(setting=a.setting, policy=a.policy, start=a.start, seed=a.seed, epochs=a.n_epochs, passenger_model="M2", w=a.w))
     args = ["test" if x == "train" else x for x in args]
     env = dict(os.environ, OMP_NUM_THREADS=os.environ.get("T2_OMP", "2"), MKL_NUM_THREADS=os.environ.get("T2_OMP", "2"), TMPDIR=str(R.WORK / "tmp"))
     for ep in a.epochs:
