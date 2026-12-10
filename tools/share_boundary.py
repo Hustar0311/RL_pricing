@@ -16,11 +16,11 @@ S_MIN, S_MAX = 0.05, 1.2
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--setting", default="S1"); ap.add_argument("--w", type=float, default=0.25); ap.add_argument("--tol", type=float, default=0.01)
     a = ap.parse_args()
-    t1dir = ROOT / ("artifacts/v2_runs/r7_gradient/t1_w0p25" if a.w == 0.25 else "artifacts/v2_runs/t1_r6")
+    t1dir = ROOT / ("artifacts/v2_runs/r7_gradient/t1_w0p25" if (a.w == 0.25 and a.setting != "S0") else "artifacts/v2_runs/t1_r6")
     sstar = json.loads((t1dir / "{}.json".format(a.setting)).read_text())["s_star"]
     folder = ROOT / "RL_pricing_modified" / "results" / "*scenarios_supply_binding" if a.setting != "S0" else ROOT / "RL_pricing_modified" / "results" / "grid_small_dynamic_4_4"
     rows = []
-    for f in glob.glob(str(folder / "results" / "*" / "*" / "action_stats.jsonl")) + glob.glob(str(ROOT / "RL_pricing_modified" / "results" / ".*scenarios_supply_binding" / "results" / "*" / "*" / "action_stats.jsonl")):
+    for f in glob.glob(str(folder / "results" / "*" / "*" / "action_stats.jsonl")) + (glob.glob(str(ROOT / "RL_pricing_modified" / "results" / ".*scenarios_supply_binding" / "results" / "*" / "*" / "action_stats.jsonl")) if a.setting != "S0" else []):
         run = f.split("/results/")[-1].split("/")[0]
         m = re.search(r"_t2([A-Za-z0-9]*?)W25(s\d)?_BR_.*share(P[\dp]+)_", run) if a.w == 0.25 else None
         if a.w == 0.25 and not m:
