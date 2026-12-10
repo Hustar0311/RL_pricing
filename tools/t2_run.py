@@ -24,8 +24,10 @@ GAMMA = {"S0": "0.1", "S1": "0.5"}
 VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D"),
             # round 7, w = 0.25 queue: S = stabilised (share-row actor lr x 0.1, residual clip +-0.2; P1: kappa_lr 0.001), always with --log_action_stats
             "P1S": ("P1", "S1"), "P1.5S": ("P1.5", "S15"), "P2KS": ("P2", "K4S"),
-            "P1S3": ("P1", "S13")}   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
-STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3")
+            "P1S3": ("P1", "S13"),
+            "P1.5S4": ("P1.5", "S15T4"), "P2S4": ("P2", "ST4")}   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
+T2B = ("P1.5S4", "P2S4")
+STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
 NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
@@ -65,7 +67,7 @@ def build(a):
             "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
-    if a.policy in ("P2S", "P1.5S", "P2KS"):
+    if a.policy in ("P2S", "P1.5S", "P2KS") + T2B:
         args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
     if a.policy == "P1S":
         args += ["--kappa_lr", "0.001"]
@@ -78,6 +80,9 @@ def build(a):
     if a.policy == "P2N":
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
+        if a.policy in T2B:
+            args += ["--residual_start", str(WORK / "artifacts" / "v2_runs" / "t2b" / "start_b.json"), "--residual_zero_init"]
+            return name, args
         t1dir = WORK / W025["t1"] if (w025 and a.setting != "S0") else WORK / "artifacts" / "v2_runs" / "t1_r6"   # S0: w barely matters (-0.7%), T1 of round 6 kept
         t1 = json.loads((t1dir / "{}.json".format(a.setting)).read_text())
         start = dict(p_star=t1["const_p_s075"]["p_star"] if share_policy == "P0" else t1["p_star"], s_star=0.75 if share_policy == "P0" else t1["s_star"])

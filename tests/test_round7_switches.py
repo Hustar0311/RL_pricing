@@ -67,3 +67,20 @@ class ActorLrScaleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PeriodCentreTest(unittest.TestCase):
+    def test_period_centres(self):
+        from economic_action import ActionSpec
+        N = 4
+        pc = tuple(tuple([p] * N) for p in (1.0, 1.5, 2.0, 2.5))
+        sc = tuple(tuple([s] * N) for s in (0.2, 0.3, 0.4, 0.5))
+        spec = ActionSpec(N, "share", share_policy="P1.5", price_center=pc, share_center=sc, center_periods=4)
+        zero = np.zeros(spec.dimension)
+        for t, (p, s) in ((0, (1.0, 0.2)), (359, (1.0, 0.2)), (360, (1.5, 0.3)), (1000, (2.5 if False else 2.0, 0.4)), (1439, (2.5, 0.5)), (1440 + 721, (2.0, 0.4))):
+            a = spec.decode(zero, t)
+            np.testing.assert_allclose(a.price, p, rtol=1e-9)
+            np.testing.assert_allclose(a.share, s, rtol=1e-9)
+        with self.assertRaises(ValueError):
+            spec.decode(zero)
+        self.assertEqual(spec.metadata()["center_periods"], 4)

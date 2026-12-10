@@ -214,7 +214,7 @@ class Platform:
                 else:
                     raise ValueError("unsupported joint exploration mode")
             self.prices = action.clamp(-1, 1).detach().clone()
-        return self.action_spec.decode(self.prices.numpy())
+        return self.action_spec.decode(self.prices.numpy(), t)
         
     def _update_share_action(self, env, t, mode, od_permutation):
         """Price every call; the share dims are replaced by the held value off update times.
@@ -249,7 +249,7 @@ class Platform:
                 kappa = self.pricer.kappa.normalized().detach().cpu().reshape(1, 1)
                 action = torch.cat([action, kappa], 1)
             self.prices = action.detach().clone()
-        return spec.decode(self.prices.numpy())
+        return spec.decode(self.prices.numpy(), t)
 
     def update_price(self, pass_count, veh_count, ongoing_veh_count, avg_profit, zone_profits, price_multipliers,  \
                      t, mode, od_permutation = True,\

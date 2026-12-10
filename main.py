@@ -246,7 +246,14 @@ def build_share_spec(args):
     price_center = share_center = None
     if args.residual_start:
         start = json.load(open(args.residual_start))
+        periods = int(start.get('periods', 1))   # round 7 T2b: p_star / s_star are lists over `periods` equal parts of the day
         price_center, share_center = start['p_star'], start['s_star']
+        if periods > 1:
+            to_rows = lambda v: tuple(tuple([float(x)] * args.num_zone) for x in v)
+            return ActionSpec(args.num_zone, 'share', share_policy=args.share_policy, share_groups=groups,
+                              share_min=args.share_min, share_max=args.share_max,
+                              price_center=to_rows(price_center), share_center=to_rows(share_center), center_periods=periods,
+                              share_residual_clip=getattr(args, 'share_residual_clip', 0.0))
         as_tuple = lambda v: tuple(float(x) for x in np.atleast_1d(v))
         price_center, share_center = as_tuple(price_center), as_tuple(share_center)
         if len(price_center) == 1:

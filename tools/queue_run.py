@@ -23,6 +23,12 @@ def main():
             rc = proc.poll()
             if rc is not None:
                 del running[name]
+                if rc == 0:   # default post step (2026-12-10): CRN test-day evaluation + policy_best.pt export, own PID file
+                    st_, pol_, seed_ = name.split("_")[1], name.split("_")[2], name.split("_")[3][4:]
+                    plog = open(PIDS / ("post_" + name + ".out"), "w")
+                    pp = subprocess.Popen([sys.executable, str(ROOT / "tools" / "post_run.py"), "--setting", st_, "--policy", pol_, "--seed", seed_, "--w", a.w],
+                                          cwd=str(ROOT), stdout=plog, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+                    (PIDS / ("post_" + name + ".pid")).write_text(str(pp.pid))
                 if rc != 0:
                     with open(PIDS / "queue_failed.txt", "a") as f:
                         f.write("{} exit {}\n".format(name, rc))

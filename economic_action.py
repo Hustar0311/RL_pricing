@@ -28,6 +28,8 @@ class ActionSpec:
     share_max: float = 1.2
     price_center: tuple = None      # p* (scalar or per zone) for the residual form
     share_center: tuple = None      # s* (scalar or per zone) for the residual form
+    center_periods: int = 1         # round 7 T2b: >1 = centres differ by period of the day, price_center/share_center are (P, num_zone) nested tuples
+    day_minutes: int = 1440
     share_residual_clip: float = 0.0  # round 7: |share - centre| <= clip in the residual form (0 = off, default)
 
     def __post_init__(self):
@@ -83,10 +85,21 @@ class ActionSpec:
             return self.actor_dimension + (1 if self.share_policy == "P1" else 0)
         return self.num_zone * (2 if self.mode == "joint" else 1)
 
-    def _center(self, value):
-        return np.broadcast_to(np.asarray(value, dtype=float), (self.num_zone,))
+    def _center(self, value, t=None):
+        arr = np.asarray(value, dtype=float)
+        if self.center_periods > 1:
+            if t is None:
+                raise ValueError("period-dependent centres need the time step t in decode(..., t=)")
+            k = min(int((int(t) % self.day_minutes) * self.center_periods // self.day_minutes), self.center_periods - 1)
+            arr = arr[k]
+        return np.broadcast_to(arr, (self.num_zone,))
 
-    def _decode_share(self, value):
+    def _center_meta(self, value):
+        if self.center_periods > 1:
+            return [[float(x) for x in np.broadcast_to(row, (self.num_zone,))] for row in np.asarray(value, dtype=float)]
+        return [float(x) for x in self._center(value)]
+
+    def _decode_share(self, value, t=None):
         n, R = self.num_zone, self.share_max - self.share_min
         to_share = lambda v: self.share_min + (v + 1.0) * 0.5 * R
         if self.share_policy == "P0":
@@ -100,12 +113,12 @@ class ActionSpec:
             delta = R * v0 + spread
             if self.share_residual_clip > 0:
                 delta = np.clip(delta, -self.share_residual_clip, self.share_residual_clip)
-            share = self._center(self.share_center) + delta
+            share = self._center(self.share_center, t) + delta
         else:
             share = to_share(v0) + spread
         return np.clip(share, self.share_min, self.share_max)
 
-    def decode(self, normalized):
+    def decode(self, normalized, t=None):
         value = np.asarray(normalized, dtype=float).reshape(-1)
         if value.size != self.dimension or not np.all(np.isfinite(value)):
             raise ValueError("invalid normalized action shape or non-finite action")
@@ -114,9 +127,9 @@ class ActionSpec:
             xi = value[:self.num_zone]
             if self.residual:
                 # p = 3 ** clip(xi* + dxi, -1, 1), dxi = 2 * v in (-2, 2)
-                xi = np.clip(np.log(self._center(self.price_center)) / np.log(3.0) + 2.0 * xi, -1.0, 1.0)
+                xi = np.clip(np.log(self._center(self.price_center, t)) / np.log(3.0) + 2.0 * xi, -1.0, 1.0)
             price = np.power(3.0, xi)
-            share = self._decode_share(value)
+            share = self._decode_share(value, t)
             return EconomicAction(price, price * (share / DELTA), share)  # s = 0.75 gives q = p bitwise
         price = np.power(3.0, value[:self.num_zone])
         if self.mode == "joint":
@@ -138,8 +151,9 @@ class ActionSpec:
                 "price_bounds": [1.0 / 3.0, 3.0], "share_bounds": [self.share_min, self.share_max],
                 "residual": self.residual,
                 **({"share_residual_clip": float(self.share_residual_clip)} if self.share_residual_clip > 0 else {}),
-                "price_center": None if not self.residual else [float(x) for x in self._center(self.price_center)],
-                "share_center": None if not self.residual else [float(x) for x in self._center(self.share_center)],
+                "price_center": None if not self.residual else self._center_meta(self.price_center),
+                "share_center": None if not self.residual else self._center_meta(self.share_center),
+                **({"center_periods": self.center_periods} if self.center_periods > 1 else {}),
                 "transform": "logarithmic_price_linear_share", "lock_time": "request",
                 "region": "passenger_origin", "compensation_multiplier": "share * price / 0.75",
                 "driver_income_signal": "order_compensation_divided_by_delta",
