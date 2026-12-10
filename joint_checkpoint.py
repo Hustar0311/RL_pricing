@@ -46,6 +46,8 @@ def load_checkpoint(controller, env, args, epoch, training=True):
     path = Path(args.store_model_folder) / ("joint_checkpoint_{}.pt".format(epoch))
     if not path.exists() and not training and (Path(args.store_model_folder) / "policy_best.pt").exists():
         path = Path(args.store_model_folder) / "policy_best.pt"   # slim export (tools/export_policy.py): actor / critic / kappa weights only, evaluation only
+    if not path.exists() and not training and (Path(args.store_model_folder) / "policy_epoch{}.pt".format(epoch)).exists():
+        path = Path(args.store_model_folder) / "policy_epoch{}.pt".format(epoch)   # slim export of a non-selected epoch (P1S last epoch)
     if not path.exists():
         raise ValueError("joint checkpoint missing; a price-only checkpoint cannot be loaded into joint mode")
     payload = torch.load(str(path), map_location="cpu", weights_only=False)

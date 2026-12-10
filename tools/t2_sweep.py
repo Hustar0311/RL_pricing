@@ -46,7 +46,7 @@ def sweep_finished(name, args, dry):
     if best is None:
         return False
     keep = {"joint_checkpoint_{}.pt".format(best)}
-    last = int(args[args.index("--n_epochs") + 1]) if "_P1S" in name else None   # P1S: last epoch is also kept (kappa-drift diagnosis, user request 2026-12-09)
+    last = int(args[args.index("--n_epochs") + 1]) if ("_P1S" in name and name.startswith("t2w25")) else None   # P1S: last epoch is also kept (kappa-drift diagnosis, user request 2026-12-09)
     if last is not None:
         keep.add("joint_checkpoint_{}.pt".format(last))
     files = []

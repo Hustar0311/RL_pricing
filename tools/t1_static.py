@@ -33,6 +33,14 @@ def preset_kw(setting, preset="sd_v2", path=None, passenger_model="M2"):
               use_driver_online_br=True, driver_state_dependence=True, beta_driver=sc["theta_d"], driver_kappa_mean=sc["kappa_mean"],
               driver_kappa_delta=sc["kappa_delta"], driver_decision_period=int(p["decision_period"]),
               driver_earnings_signal=p["earnings_signal"], driver_signal_scale=float(sc.get("signal_scale", 1.0)))
+    if passenger_model == "M0":   # M0 = original passenger rule: the entry mechanism is off
+        kw["use_passenger_entry_br"] = False
+    if p.get("rule") == "threshold":   # round-8 M0: original driver threshold rule, T_d = 1, no state dependence
+        kw.update(use_driver_online_br=False, driver_state_dependence=False)
+        for k in ("driver_kappa_mean", "driver_kappa_delta"):
+            kw.pop(k, None)
+    if p.get("signal_unmet_weight") is not None:
+        kw["driver_signal_unmet_weight"] = float(p["signal_unmet_weight"])
     if p.get("signal_demand", "served") != "served":
         kw["driver_signal_demand"] = p["signal_demand"]
     if sc.get("vp_floor", 0.0):

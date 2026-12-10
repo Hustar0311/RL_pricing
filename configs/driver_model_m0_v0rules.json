@@ -1,0 +1,28 @@
+{
+ "status": "m0_v0rules_r8",
+ "date": "2026-12-10",
+ "note": "M0 market of T3 (round 8): original-paper behaviour rules on both sides. Passenger: mu0/p entry (--passenger_model M0). Driver: threshold 1{omega_bar>=h}, evaluated every minute (T_d=1), no state dependence. Income signal identical to sd_v2e_w025 (entered demand, unmatched weight 0.25). kappa fields unused.",
+ "presets": {
+  "m0_v0rules": {
+   "rule": "threshold",
+   "earnings_signal": "available",
+   "signal_demand": "entered",
+   "signal_unmet_weight": 0.25,
+   "decision_period": 1,
+   "scenarios": {
+    "S0": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.0,
+     "kappa_delta": 0.0,
+     "vp_floor": 0.0
+    },
+    "S1": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.0,
+     "kappa_delta": 0.0,
+     "vp_floor": 0.0
+    }
+   }
+  }
+ }
+}

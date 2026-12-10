@@ -57,14 +57,19 @@ def group_file(setting, k=K_GROUPS):
 def build(a):
     share_policy, variant = VARIANTS[a.policy]
     w025 = a.w == 0.25
-    tag = "t2" + variant + ("W25" if w025 else "") + ("" if a.seed == 5 else "s{}".format(a.seed))
+    t3, market = getattr(a, "t3", False), getattr(a, "market", "M2")
+    tag = ("t3" if t3 else "t2") + variant + ("W25" if w025 else "") + ("" if a.seed == 5 else "s{}".format(a.seed))
     name = "t2_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed) if not w025 else "t2w25_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed)
+    if t3:   # round 8: T3 main experiment, always sd_v2e_w025 and a warm start from the static reference of the cell (tools/t3_static.py)
+        name = "t3_{}_{}_{}_seed{}".format(a.setting, market, a.policy, a.seed)
     preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
+    if t3 and market == "M0":   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
+        preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
-            "--action_mode", "share", "--passenger_model", a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
+            "--action_mode", "share", "--passenger_model", market if t3 else a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
             "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", "cpu",
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
-            "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag]
+            "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
     if a.policy in ("P2S", "P1.5S", "P2KS") + T2B:
@@ -80,6 +85,13 @@ def build(a):
     if a.policy == "P2N":
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
+        if t3:
+            cls = "P0" if share_policy == "P0" else ("P1" if share_policy == "P1" else "b")
+            sfile = WORK / "artifacts" / "v2_runs" / "t3_static" / "{}_{}_start_{}.json".format(a.setting, market, cls)
+            args += ["--residual_start", str(sfile), "--residual_zero_init"]
+            if share_policy == "P1":
+                args += ["--kappa_init", str(json.loads(sfile.read_text())["s_star"])]
+            return name, args
         if a.policy in T2B:
             args += ["--residual_start", str(WORK / "artifacts" / "v2_runs" / "t2b" / "start_b.json"), "--residual_zero_init"]
             return name, args
@@ -111,14 +123,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True, choices=list(DATA))
     ap.add_argument("--policy", required=True, choices=list(VARIANTS))
-    ap.add_argument("--start", required=True, choices=["cold", "warm"])
+    ap.add_argument("--start", default="warm", choices=["cold", "warm"])
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--w", type=float, default=1.0, help="0.25: the w = 0.25 preset (sd_v2e_w025) and the T1 optimum of that preset; 1 = round-6 setting")
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--passenger_model", default="M2")
+    ap.add_argument("--t3", action="store_true", help="round 8: T3 run (name t3_<setting>_<market>_<policy>_seed<n>, sd_v2e_w025, warm start from tools/t3_static.py output)")
+    ap.add_argument("--smoke", action="store_true", help="round 8 check run: 1 epoch under a separate tag (folder), never mixed with real runs")
+    ap.add_argument("--market", default="M2", choices=["M0", "M1", "M2"])
     ap.add_argument("--dry_run", action="store_true")
     ap.add_argument("--resume", type=int, default=0, help="resume from this epoch's checkpoint; without it an output folder that already holds checkpoints is an error")
     a = ap.parse_args()
+    if a.t3:
+        a.w, a.start = 0.25, "warm"
+    if a.smoke:
+        a.epochs = 1
     name, args = build(a)
     OUT.mkdir(parents=True, exist_ok=True)
     if a.resume:

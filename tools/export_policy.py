@@ -19,8 +19,9 @@ import t2_w25_report as W  # noqa: E402
 MANIFEST = R.WORK / "artifacts" / "v2_runs" / "t2" / "deleted_manifest.txt"
 
 
-def export(models, results, tests, keep_full=False, require_crn=True):
-    best = int(json.loads((results / "validation_log.json").read_text())["best_epoch"])
+def export(models, results, tests, keep_full=False, require_crn=True, epoch=None):
+    """epoch=None: validation-selected epoch -> policy_best.pt; epoch=N: that epoch -> policy_epoch<N>.pt (e.g. the last epoch of P1S runs)."""
+    best = int(json.loads((results / "validation_log.json").read_text())["best_epoch"]) if epoch is None else int(epoch)
     full = models / "joint_checkpoint_{}.pt".format(best)
     if require_crn and not (tests / "crn_test_epoch{}.json".format(best)).exists():
         return "skip: no CRN test file for best epoch {}".format(best)
@@ -29,7 +30,7 @@ def export(models, results, tests, keep_full=False, require_crn=True):
     payload = torch.load(str(full), map_location="cpu", weights_only=False)
     keys = [k for k in ("actor", "critic", "kappa") if k in payload["models"]]
     slim = dict(version=1, contract=payload["contract"], epoch=payload["epoch"], models={k: payload["models"][k] for k in keys})
-    out = models / "policy_best.pt"
+    out = models / ("policy_best.pt" if epoch is None else "policy_epoch{}.pt".format(best))
     torch.save(slim, str(out))
     back = torch.load(str(out), map_location="cpu", weights_only=False)
     for k in keys:
@@ -49,12 +50,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True); ap.add_argument("--policy", required=True); ap.add_argument("--start", default="warm")
     ap.add_argument("--seed", type=int, required=True); ap.add_argument("--w", type=float, default=0.25)
-    ap.add_argument("--keep_full", action="store_true"); ap.add_argument("--no_require_crn", action="store_true")
+    ap.add_argument("--keep_full", action="store_true"); ap.add_argument("--epoch", type=int, default=None); ap.add_argument("--no_require_crn", action="store_true")
     a = ap.parse_args()
     _, args = R.build(SimpleNamespace(setting=a.setting, policy=a.policy, start=a.start, seed=a.seed, epochs=100, passenger_model="M2", w=a.w))
     models, results = W.folders(args)
     tests = Path(str(results).replace("/results/", "/tests/"))
-    print(export(models, results, tests, a.keep_full, not a.no_require_crn))
+    print(export(models, results, tests, a.keep_full, not a.no_require_crn, a.epoch))
 
 
 if __name__ == "__main__":

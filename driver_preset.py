@@ -33,8 +33,9 @@ def apply_preset(args):
     if "draft" in str(data.get("status", "")) and getattr(args, "run_class", "smoke") == "formal" \
             and not getattr(args, "allow_draft_driver_params", False):
         raise ValueError("preset file status {!r} is a draft; formal runs need --allow_draft_driver_params".format(data.get("status")))
-    args.use_driver_online_br = True
-    args.driver_state_dependence = True
+    threshold = preset.get("rule") == "threshold"   # round 8: original-paper driver rule (no logit, no state dependence)
+    args.use_driver_online_br = not threshold
+    args.driver_state_dependence = not threshold
     args.beta_driver = float(sc["theta_d"])
     args.driver_kappa_mean = float(sc["kappa_mean"])
     args.driver_kappa_delta = float(sc["kappa_delta"])

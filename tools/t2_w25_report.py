@@ -20,7 +20,7 @@ def ci(x):
     return 1.96 * st.stdev(x) / len(x) ** 0.5 if len(x) > 1 else float("nan")
 
 
-def finished():
+def finished(prefix="t2w25_"):
     last = {}
     for l in open(OUT / "registry.jsonl"):
         try:
@@ -28,7 +28,7 @@ def finished():
         except ValueError:
             continue
         last[r["name"]] = r
-    return {n: r for n, r in last.items() if n.startswith("t2w25_") and r["exit_code"] == 0 and r["seconds"] > 600}
+    return {n: r for n, r in last.items() if n.startswith(prefix) and r["exit_code"] == 0 and r["seconds"] > 600}
 
 
 def folders(args):

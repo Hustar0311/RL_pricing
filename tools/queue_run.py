@@ -24,9 +24,13 @@ def main():
             if rc is not None:
                 del running[name]
                 if rc == 0:   # default post step (2026-12-10): CRN test-day evaluation + policy_best.pt export, own PID file
-                    st_, pol_, seed_ = name.split("_")[1], name.split("_")[2], name.split("_")[3][4:]
+                    parts = name.split("_")
+                    if parts[0] == "t3":
+                        post = ["--setting", parts[1], "--market", parts[2], "--policy", parts[3], "--seed", parts[4][4:], "--t3"]
+                    else:
+                        post = ["--setting", parts[1], "--policy", parts[2], "--seed", parts[3][4:]]
                     plog = open(PIDS / ("post_" + name + ".out"), "w")
-                    pp = subprocess.Popen([sys.executable, str(ROOT / "tools" / "post_run.py"), "--setting", st_, "--policy", pol_, "--seed", seed_, "--w", a.w],
+                    pp = subprocess.Popen([sys.executable, str(ROOT / "tools" / "post_run.py")] + post + ["--w", a.w],
                                           cwd=str(ROOT), stdout=plog, stderr=subprocess.STDOUT, env=env, start_new_session=True)
                     (PIDS / ("post_" + name + ".pid")).write_text(str(pp.pid))
                 if rc != 0:
@@ -37,11 +41,19 @@ def main():
             return
         free_gb = shutil.disk_usage(str(ROOT.parent)).free / 1e9
         if lines and len(running) < a.workers and free_gb >= 8:
-            st, pol, seed = lines[0]
+            first = lines[0]
             todo.write_text("".join(" ".join(l) + "\n" for l in lines[1:]))
-            name = "t2w25_{}_{}_seed{}".format(st, pol, seed)
+            t3 = len(first) == 4   # round 8: "<setting> <market> <policy> <seed>" = T3 run
+            if t3:
+                st, mk, pol, seed = first
+                name = "t3_{}_{}_{}_seed{}".format(st, mk, pol, seed)
+                extra = ["--market", mk, "--t3"]
+            else:
+                st, pol, seed = first
+                name = "t2w25_{}_{}_seed{}".format(st, pol, seed)
+                extra = []
             log = open(PIDS / (name + ".out"), "w")
-            proc = subprocess.Popen([sys.executable, str(ROOT / "tools" / "t2_run.py"), "--setting", st, "--policy", pol, "--start", "warm", "--seed", seed, "--w", a.w],
+            proc = subprocess.Popen([sys.executable, str(ROOT / "tools" / "t2_run.py"), "--setting", st, "--policy", pol, "--start", "warm", "--seed", seed, "--w", a.w] + extra,
                                     cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=env)
             (PIDS / (name + ".pid")).write_text(str(proc.pid))
             running[name] = (proc, log)
