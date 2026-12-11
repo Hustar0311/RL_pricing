@@ -1,0 +1,16 @@
+#!/bin/bash
+#JSUB -J cpu_t3_batch
+#JSUB -q common
+#JSUB -n 24
+#JSUB -o cpu_t3_batch.%J.out
+#JSUB -e cpu_t3_batch.%J.err
+# Submit from the login node:  jsub < platform/jsub/cpu_t3_batch.jsub      (directive spelling follows the Jhinno UniScheduler manual: confirm with `jsub -h` once)
+# Watch: jjobs -u $USER      Details: jjobs -l <jobid>      Kill: jctrl kill <jobid>      Per-user limits: <=10 running, <=2 queued, <=10 days per job -> pack runs (job_packer.py)
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+# CPU `common` queue: P parallel training processes of 5 threads each (see the memory table in platform/README.md); P = 4 per 24-core job
+export OMP_NUM_THREADS=5
+python platform/check_env.py || true
+for k in 0 1 2 3; do
+  python platform/job_packer.py --manifest platform/manifests/${MANIFEST:-t3_rest.txt} --start $((START + k*PER)) --end $((START + (k+1)*PER)) --device cpu &
+done
+wait

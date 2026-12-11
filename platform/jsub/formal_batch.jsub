@@ -1,0 +1,13 @@
+#!/bin/bash
+#JSUB -J formal_batch
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o formal_batch.%J.out
+#JSUB -e formal_batch.%J.err
+# Submit from the login node:  jsub < platform/jsub/formal_batch.jsub      (directive spelling follows the Jhinno UniScheduler manual: confirm with `jsub -h` once)
+# Watch: jjobs -u $USER      Details: jjobs -l <jobid>      Kill: jctrl kill <jobid>      Per-user limits: <=10 running, <=2 queued, <=10 days per job -> pack runs (job_packer.py)
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+# one packed job = one slice of the manifest; submit up to 4 of them at the same time (4 cards), e.g. slices 0-9, 10-19, ... :  START=0 END=10 jsub < ...
+python platform/check_env.py
+python platform/job_packer.py --manifest platform/manifests/${MANIFEST:-t8_t9.txt} --start ${START:-0} --end ${END:-10} --device cuda

@@ -1,0 +1,60 @@
+{
+ "defaults": [
+  "--pricing_alg",
+  "TD3_CNN",
+  "-m",
+  "train",
+  "-sa",
+  "Gaussian",
+  "-pd",
+  "0",
+  "-pe",
+  "0",
+  "-ac",
+  "--action_mode",
+  "share",
+  "--passenger_wait_sensitivity",
+  "0.1",
+  "--income_window",
+  "30",
+  "--loss_aversion",
+  "1.0",
+  "--share_period",
+  "30",
+  "--batch_size",
+  "32",
+  "--device",
+  "cuda",
+  "--keep_checkpoints",
+  "1",
+  "--run_class",
+  "smoke",
+  "--allow_draft_driver_params",
+  "--disable_process_audit",
+  "--driver_preset",
+  "sd_v2e_w025",
+  "--driver_preset_json",
+  "configs/driver_model_v2e_w025.json"
+ ],
+ "jobs": [
+  {
+   "name": "pilot_nyc30_orig_p0",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "5",
+    "--passenger_model",
+    "M0",
+    "-d",
+    "../scenarios/nyc_agg30/",
+    "--driver_preset_scenario",
+    "nyc30",
+    "--share_policy",
+    "P0",
+    "-n",
+    "pilot_nyc30_orig_p0"
+   ]
+  }
+ ]
+}

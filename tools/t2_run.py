@@ -67,7 +67,7 @@ def build(a):
         preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
             "--action_mode", "share", "--passenger_model", market if t3 else a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
-            "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", "cpu",
+            "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", os.environ.get("T2_DEVICE", "cpu"),
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
             "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
     if a.policy in ("P2K", "P2KS"):
@@ -132,6 +132,7 @@ def main():
     ap.add_argument("--smoke", action="store_true", help="round 8 check run: 1 epoch under a separate tag (folder), never mixed with real runs")
     ap.add_argument("--market", default="M2", choices=["M0", "M1", "M2"])
     ap.add_argument("--dry_run", action="store_true")
+    ap.add_argument("--auto_resume", action="store_true", help="resume from the newest joint_checkpoint_<k>.pt of this run's folder if there is one (platform jobs); a finished run (train_log_<epochs>.csv) exits 0 at once")
     ap.add_argument("--resume", type=int, default=0, help="resume from this epoch's checkpoint; without it an output folder that already holds checkpoints is an error")
     a = ap.parse_args()
     if a.t3:
@@ -140,6 +141,14 @@ def main():
         a.epochs = 1
     name, args = build(a)
     OUT.mkdir(parents=True, exist_ok=True)
+    if a.auto_resume and not a.resume:
+        import re
+        out = subprocess.run([sys.executable, str(ROOT / "main.py")] + args + ["--dry_run"], cwd=str(ROOT), capture_output=True, text=True).stdout
+        paths = json.loads(out[out.index("{"):])["paths"]
+        if (ROOT / paths["results"] / "train_log_{}.csv".format(a.epochs)).exists():
+            print(name, "already finished"); return
+        ks = [int(m.group(1)) for q in (ROOT / paths["models"]).glob("joint_checkpoint_*.pt") for m in [re.search(r"_(\d+)\.pt$", q.name)] if m]
+        a.resume = max(ks) if ks else 0
     if a.resume:
         args += ["--resume", str(a.resume)]
     else:

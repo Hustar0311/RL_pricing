@@ -1,14 +1,25 @@
 #!/bin/bash
-# Platform environment: run once.  Usage: bash RL_pricing_modified/platform/setup_env.sh <ROOT>   (ROOT holds RL_pricing_modified/, RL_pricing_baseline/, scenarios/, artifacts/)
+# One-time environment on the school platform (user space only, no root).  Conda is used because the nodes run glibc 2.17 (RedHat 7.8):
+# conda/pip binary wheels are fine, self-compiled binaries are not.  Home directories and conda environments are NOT shared between the
+# `common` (CPU) and `gpu_old` (GPU) resource pools -> run this script once per pool (login node of that pool), with the same <ROOT> layout.
+# Usage: bash RL_pricing_modified/platform/setup_env.sh <ROOT> [cu118|cu121]     (omit the CUDA tag for the CPU pool)
 set -euo pipefail
-ROOT="${1:?usage: setup_env.sh <ROOT>}"
-cd "$ROOT"
-python3.8 -m venv .venv && source .venv/bin/activate
+ROOT="${1:?usage: setup_env.sh <ROOT> [cu118|cu121]}"; CU="${2:-}"
+mkdir -p "$ROOT" && cd "$ROOT"
+if ! command -v conda >/dev/null 2>&1; then
+  # Miniconda installer must already be uploaded (the nodes may have no internet): bash Miniconda3-latest-Linux-x86_64.sh -b -p "$ROOT/miniconda3"
+  [ -x "$ROOT/miniconda3/bin/conda" ] || { echo "install Miniconda into $ROOT/miniconda3 first (see platform/README.md)"; exit 1; }
+  source "$ROOT/miniconda3/etc/profile.d/conda.sh"
+fi
+conda create -y -n rlp python=3.8
+conda activate rlp
 pip install --upgrade pip
-pip install numpy==1.24.3 scipy==1.10.1 pandas==2.0.3 tensorboard   # versions as on the local machine
-pip install torch==2.4.1   # pick the wheel index that matches the cluster CUDA, e.g. --index-url https://download.pytorch.org/whl/cu121
-mkdir -p tmp artifacts/v2_runs slurm_logs
-python - <<'PY'
-import torch, numpy, scipy, pandas
-print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "numpy", numpy.__version__, "scipy", scipy.__version__, "pandas", pandas.__version__)
-PY
+pip install numpy==1.24.3 scipy==1.10.1 pandas==2.0.3 tensorboard
+if [ -z "$CU" ]; then
+  pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu
+else
+  # GPU pool: driver < 525 -> cu118 wheel, otherwise cu121 (check with `nvidia-smi` inside a GPU job; the login node has no GPU)
+  pip install torch==2.4.1 --index-url "https://download.pytorch.org/whl/$CU"
+fi
+mkdir -p tmp artifacts/v2_runs logs
+python RL_pricing_modified/platform/check_env.py || true

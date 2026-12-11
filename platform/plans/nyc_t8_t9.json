@@ -1,0 +1,509 @@
+{
+ "defaults": [
+  "--pricing_alg",
+  "TD3_CNN",
+  "-m",
+  "train",
+  "-sa",
+  "Gaussian",
+  "-pd",
+  "0",
+  "-pe",
+  "0",
+  "-ac",
+  "--action_mode",
+  "share",
+  "--passenger_wait_sensitivity",
+  "0.1",
+  "--income_window",
+  "30",
+  "--loss_aversion",
+  "1.0",
+  "--share_period",
+  "30",
+  "--batch_size",
+  "32",
+  "--device",
+  "cuda",
+  "--keep_checkpoints",
+  "1",
+  "--run_class",
+  "smoke",
+  "--allow_draft_driver_params",
+  "--disable_process_audit",
+  "--driver_preset",
+  "sd_v2e_w025",
+  "--driver_preset_json",
+  "configs/driver_model_v2e_w025.json"
+ ],
+ "jobs": [
+  {
+   "name": "t8_M2_nyc242_orig_P0_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M0",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M2_nyc242_orig_P0_s1"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M2_nyc242_sb_P1_s1"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1.5_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1.5",
+    "-n",
+    "t8_M2_nyc242_sb_P1.5_s1"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P2K_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M2_nyc242_sb_P2K_s1",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_orig_P0_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M0",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M2_nyc242_orig_P0_s2"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M2_nyc242_sb_P1_s2"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1.5_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1.5",
+    "-n",
+    "t8_M2_nyc242_sb_P1.5_s2"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P2K_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M2_nyc242_sb_P2K_s2",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_orig_P0_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M0",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M2_nyc242_orig_P0_s3"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M2_nyc242_sb_P1_s3"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P1.5_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1.5",
+    "-n",
+    "t8_M2_nyc242_sb_P1.5_s3"
+   ]
+  },
+  {
+   "name": "t8_M2_nyc242_sb_P2K_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M2_nyc242_sb_P2K_s3",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_orig_P0_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M1_nyc242_orig_P0_s1"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P1_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M1_nyc242_sb_P1_s1"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P2K_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M1_nyc242_sb_P2K_s1",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_orig_P0_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M1_nyc242_orig_P0_s2"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P1_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M1_nyc242_sb_P1_s2"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P2K_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M1_nyc242_sb_P2K_s2",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_orig_P0_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../RL_pricing_baseline/nyc_small/",
+    "--driver_preset_scenario",
+    "nyc242",
+    "--share_policy",
+    "P0",
+    "-n",
+    "t8_M1_nyc242_orig_P0_s3"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P1_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P1",
+    "-n",
+    "t8_M1_nyc242_sb_P1_s3"
+   ]
+  },
+  {
+   "name": "t8_M1_nyc242_sb_P2K_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M1",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t8_M1_nyc242_sb_P2K_s3",
+    "--share_groups",
+    "../scenarios/nyc242_sb/groups_k4.npy"
+   ]
+  },
+  {
+   "name": "t9_nyc242_sb_P2perzone_s1",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "1",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t9_nyc242_sb_P2perzone_s1"
+   ]
+  },
+  {
+   "name": "t9_nyc242_sb_P2perzone_s2",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "2",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t9_nyc242_sb_P2perzone_s2"
+   ]
+  },
+  {
+   "name": "t9_nyc242_sb_P2perzone_s3",
+   "args": [
+    "--n_epochs",
+    "100",
+    "--seed",
+    "3",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc242_sb/",
+    "--driver_preset_scenario",
+    "nyc242_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "t9_nyc242_sb_P2perzone_s3"
+   ]
+  }
+ ]
+}
