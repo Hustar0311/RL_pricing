@@ -15,7 +15,11 @@ import driver_preset as DP  # noqa
 
 OUT = L.WORK / "artifacts" / "v2_runs" / "t3_static"
 SEARCH, EVAL = tuple(range(101, 106)), tuple(range(201, 211))
-CFG = dict(sb=dict(key="nyc242_sb", folder=L.WORK / "scenarios" / "nyc242_sb", entry=True), orig=dict(key="nyc242", folder=L.WORK / "RL_pricing_baseline" / "nyc_small", entry=False))
+CFG = dict(sb=dict(key="nyc242_sb", folder=L.WORK / "scenarios" / "nyc242_sb", entry=True), orig=dict(key="nyc242", folder=L.WORK / "RL_pricing_baseline" / "nyc_small", entry=False),
+           sb30=dict(key="nyc30_sb", folder=L.WORK / "scenarios" / "nyc30_sb", entry=True), orig30=dict(key="nyc30", folder=L.WORK / "scenarios" / "nyc_agg30", entry=False))
+# two-step search (user decision 2026-12-11): the full grid runs on the NYC-30 scenarios (sb30, orig30); NYC-242 (sb, orig) only searches around that optimum
+# (price +-0.3, share +-0.15).  The 4-period search budget stays <= 2x the constant search.
+REGION_FROM = dict(sb="sb30", orig="orig30")
 
 
 def build_kw(which):
@@ -44,6 +48,7 @@ class Cache:
 
 
 def es4(cache, dim_s, p0, s0, seed=0, generations=8, population=14):
+    """generations/population are lowered by the caller for the restricted NYC-242 search (budget rule)."""
     rs = np.random.RandomState(seed); d = 4 + dim_s
     mean = np.r_[np.full(4, p0), np.full(dim_s, s0)]
     lo, hi = np.r_[np.full(4, 1 / 3), np.full(dim_s, 0.05)], np.r_[np.full(4, 3.0), np.full(dim_s, 1.2)]
@@ -67,29 +72,39 @@ def es4(cache, dim_s, p0, s0, seed=0, generations=8, population=14):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--which", choices=["sb", "orig"], required=True)
+    ap = argparse.ArgumentParser(); ap.add_argument("--which", choices=list(CFG), required=True)
     a = ap.parse_args()
     SR.MINUTES = 2880
     kw = build_kw(a.which); SR._init(str(CFG[a.which]["folder"]), kw)
     cache = Cache(OUT / ("nyc_%s_cache.json" % a.which)); t0 = time.time(); res = dict(which=a.which, config=kw)
+    full = a.which in ("sb30", "orig30")
     prices = np.r_[1 / 3, np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4)]
-    if a.which == "sb":
-        shares = np.round(np.arange(0.1, 1.0 + 1e-9, 0.1), 4)
+    gens, pop = (8, 14) if full else (5, 12)
+    if a.which in REGION_FROM:   # restricted region around the NYC-30 optimum
+        c = json.loads((OUT / ("nyc_%s.json" % REGION_FROM[a.which])).read_text())
+        pc, sc_ = c.get("p_star", c.get("p_const")), c.get("s_star", 0.75)
+        prices = np.unique(np.round(np.clip(np.arange(pc - 0.3, pc + 0.3 + 1e-9, 0.1), 1 / 3, 3.0), 4))
+        res["region"] = dict(center_from=REGION_FROM[a.which], p=pc, s=sc_)
+    if a.which in ("sb", "sb30"):
+        if full:
+            shares = np.round(np.arange(0.1, 1.0 + 1e-9, 0.1), 4)
+        else:
+            shares = np.unique(np.round(np.clip(np.arange(sc_ - 0.15, sc_ + 0.15 + 1e-9, 0.05), 0.05, 1.2), 4))
         grid = {(float(p), float(s)): cache.profit(p, s, 1, SEARCH) for p in prices for s in shares}
         (p0, s0) = max(grid, key=grid.get)
         fine = np.unique(np.round(np.clip(np.arange(p0 - 0.1, p0 + 0.1 + 1e-9, 0.025), 1 / 3, 3.0), 5))
         pf = {float(p): cache.profit(p, s0, 1, SEARCH) for p in fine}; p_star = max(pf, key=pf.get)
-        res.update(p_star=p_star, s_star=s0, boundary=dict(p=bool(p0 in (prices[0], prices[-1])), s=bool(s0 in (shares[0], shares[-1]))))
-        xb, vb = es4(cache, 4, p_star, s0)
-        res["b"] = dict(price=xb[:4].tolist(), share=xb[4:].tolist(), search_profit=vb)
+        res.update(p_star=p_star, s_star=s0, boundary=dict(p=bool(p0 in (prices[0], prices[-1])), s=bool(s0 in (shares[0], shares[-1]))), n_const_evals=len(grid) + len(pf))
+        xb, vb = es4(cache, 4, p_star, s0, generations=gens, population=pop)
+        res["b"] = dict(price=xb[:4].tolist(), share=xb[4:].tolist(), search_profit=vb, n_cand=1 + gens * pop + 32)
         cases = dict(const=(p_star, s0, 1), b=(xb[:4], xb[4:], 4))
     else:
-        pc = {float(p): cache.profit(p, 0.75, 1, SEARCH) for p in prices}; p_const = max(pc, key=pc.get)
+        pcs = {float(p): cache.profit(p, 0.75, 1, SEARCH) for p in prices}; p_const = max(pcs, key=pcs.get)
         fine = np.unique(np.round(np.clip(np.arange(p_const - 0.1, p_const + 0.1 + 1e-9, 0.025), 1 / 3, 3.0), 5))
         pf = {float(p): cache.profit(p, 0.75, 1, SEARCH) for p in fine}; p_const = max(pf, key=pf.get)
-        res.update(p_const=p_const)
-        x4, v4 = es4(cache, 0, p_const, 0.75)
-        res["price4"] = dict(price=x4[:4].tolist(), share=[0.75] * 4, search_profit=v4)
+        res.update(p_const=p_const, boundary_p=bool(p_const in (prices[0], prices[-1])), n_const_evals=len(pcs) + len(pf))
+        x4, v4 = es4(cache, 0, p_const, 0.75, generations=gens, population=pop)
+        res["price4"] = dict(price=x4[:4].tolist(), share=[0.75] * 4, search_profit=v4, n_cand=1 + gens * pop + 16)
         cases = dict(const_s075=(p_const, 0.75, 1), price4_s075=(x4[:4], [0.75] * 4, 4))
     ev = {}
     for name, (pr, sh, per) in cases.items():

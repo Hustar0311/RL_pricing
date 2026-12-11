@@ -44,6 +44,9 @@ def main():
     kw = T1.preset_kw(setting, pname, str(L.ROOT / "configs" / pfile), pm)[0]
     folder = str(L.SETTINGS[setting]["folder"])
     p1, b = res["evaluations"]["P1"], res["evaluations"]["b"]
+    sb = T3.OUT / (a.cell + "_start_b.json")   # the (b) actually used as warm start (re-searched for S1_M0, S1_M1)
+    if sb.exists():
+        d = json.loads(sb.read_text()); b = dict(price=d["p_star"], share=d["s_star"])
     cases = {"const (p*,s*)": (np.atleast_1d(p1["price"]), np.atleast_1d(p1["share"]), 1), "(b) 4 periods": (np.array(b["price"]), np.array(b["share"]), 4)}
     out = {}
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
