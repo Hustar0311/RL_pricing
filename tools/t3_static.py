@@ -5,7 +5,7 @@ Produces (all on the 20 CRN test days 201-220, 95 % CI; search days 101/102):
   P0 : best constant price at s = 0.75, and price by 4 periods at s = 0.75; the one with the higher profit on the SEARCH days is the P0 reference / start
   P1 : constant (p*, s*)  (T1 grid: p 1/3, 0.4..3.0 step 0.1 + fine pass, s 0.05..1.2 step 0.05)
   b  : price and share by 4 periods (evolution strategy 8 generations x 14 + coordinate search, as in the round-7 T2b re-search)
-Reused (not recomputed): S1/M2 constant references (r7_gradient/t1_w0p25) and b (t2b/S1_static.json); S0/M2 constant references (t1_r6, w = 1 calibration, not redone on request).
+Reused (not recomputed): S1/M2 constant references (r7_gradient/t1_w0p25) and b (t2b/S1_static.json); S0/M2 constant references were reused from t1_r6 (w = 1) in the first pass and redone under sd_v2e_w025 on 2026-12-10 (old files in t3_static/w1_superseded).
 Writes artifacts/v2_runs/t3_static/<setting>_<market>.json and warm-start files <setting>_<market>_start_{P0,P1,b}.json."""
 import argparse, json, sys, time
 from multiprocessing import Pool
@@ -63,8 +63,6 @@ def main():
     if cell == "S1_M2":
         reuse_const = json.loads((L.WORK / "artifacts/v2_runs/r7_gradient/t1_w0p25/S1.json").read_text())
         reuse_b = json.loads((L.WORK / "artifacts/v2_runs/t2b/S1_static.json").read_text())["b_price4_share4"]
-    if cell == "S0_M2":
-        reuse_const = json.loads((L.WORK / "artifacts/v2_runs/t1_r6/S0.json").read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         if reuse_const:
