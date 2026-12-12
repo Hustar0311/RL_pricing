@@ -10,7 +10,17 @@ source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
 # CPU `common` queue: P parallel training processes of 5 threads each (see the memory table in platform/README.md); P = 4 per 24-core job
 export OMP_NUM_THREADS=5
 python platform/check_env.py || true
+pids=()
 for k in 0 1 2 3; do
   python platform/job_packer.py --manifest platform/manifests/${MANIFEST:-t3_rest.txt} --start $((START + k*PER)) --end $((START + (k+1)*PER)) --device cpu &
+  pids+=($!)
 done
-wait
+trap 'kill -TERM "${pids[@]}" 2>/dev/null' TERM   # wall-clock kill: the packers log INTERRUPTED and exit 3
+# job exit code = the largest non-zero packer exit code (2 = some line failed, 3 = interrupted); 0 only if all four packers exited 0
+job_rc=0
+for p in "${pids[@]}"; do
+  wait "$p"; r=$?
+  while [ "$r" -gt 128 ] && kill -0 "$p" 2>/dev/null; do wait "$p"; r=$?; done   # wait was cut short by the trap
+  [ "$r" -gt "$job_rc" ] && job_rc=$r
+done
+exit $job_rc

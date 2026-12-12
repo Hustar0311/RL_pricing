@@ -28,10 +28,15 @@ def main():
     name, args = R.build(SimpleNamespace(setting=a.setting, policy=a.policy, start=a.start, seed=a.seed, epochs=a.n_epochs, passenger_model="M2", w=a.w, t3=a.t3, market=a.market))
     args = ["test" if x == "train" else x for x in args]
     env = dict(os.environ, OMP_NUM_THREADS=os.environ.get("T2_OMP", "2"), MKL_NUM_THREADS=os.environ.get("T2_OMP", "2"), TMPDIR=str(R.WORK / "tmp"))
+    failed = []
     for ep in a.epochs:
         cmd = [sys.executable, str(R.ROOT / "main.py")] + args + ["--crn_test", "--eval_epoch", str(ep), "--eval_checkpoint", "best"]
         rc = subprocess.run(cmd, cwd=str(R.ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         print(name, "epoch", ep, "exit", rc.returncode, rc.stderr.decode()[-300:] if rc.returncode else "")
+        if rc.returncode:
+            failed.append(ep)
+    if failed:
+        sys.exit(1)   # evaluation of at least one epoch failed
 
 
 if __name__ == "__main__":

@@ -163,6 +163,8 @@ def main():
     with open(OUT / "registry.jsonl", "a") as reg:
         reg.write(json.dumps(dict(name=name, args=args, exit_code=rc, seconds=time.time() - t0, code_commit=commit, preset_file_sha256=__import__("hashlib").sha256(PRESET.read_bytes()).hexdigest())) + "\n")
     print(name, "exit", rc, "%.0f s" % (time.time() - t0))
+    if rc != 0:   # a failed or killed training run must not look like success to the caller (queue_run, job_packer)
+        sys.exit(128 - rc if rc < 0 else rc)   # killed by signal n -> 128 + n, as a shell reports it
 
 
 if __name__ == "__main__":

@@ -27,7 +27,24 @@ Submit: `START=0 END=6 jsub < platform/jsub/formal_batch.jsub` (export the varia
 
 ## 3. Job packer (`job_packer.py`)
 Runs a manifest one line after another inside one platform job; each T3 line is followed by the test-day evaluation and the `policy_best.pt` export (`post_run.py`); NYC plan lines go through `batch_run.py`.
-`done.txt` / `failed.txt` / `packer.log` live in `artifacts/v2_runs/packer/<manifest>_<start>_<end>/`; re-submitting the same slice skips finished lines and resumes an interrupted run from its newest checkpoint (`--auto_resume`; `batch_run.py` resumes the same way).  Exit code 2 if any line failed.
+`done.txt` / `failed.txt` / `packer.log` live in `artifacts/v2_runs/packer/<manifest>_<start>_<end>/`; re-submitting the same slice skips lines in `done.txt` and resumes an interrupted run from its newest checkpoint (`--auto_resume`; `batch_run.py` resumes the same way).
+
+**Meaning of `done.txt` (since the exit-code fix).**  A `t3` line is written there only if `t2_run.py` and `post_run.py` exit 0 **and** `verify_t3.check_line()` returns `OK` (registry exit 0, `train_log_100.csv` with 100 rows, `best_epoch` in the validation history, 20-day CRN file of the best epoch, `policy_best.pt`).  Otherwise the line goes to `failed.txt` as `<line>\trc=<n>\t<reason>` (which step exited non-zero, or which verification item failed).  `plan` lines (`batch_run.py`) always had correct exit codes.
+Exit codes: `t2_run.py` = main.py's exit code (killed by signal n: 128+n); `t2_crn.py` / `post_run.py` = 1 on any failure; **`job_packer.py`: 0 all lines done, 2 some line failed, 3 after SIGTERM** (the running child is terminated, the line is logged `INTERRUPTED` in `packer.log`, neither done nor failed; re-submit the slice to resume).  `cpu_t3_batch.jsub` exits with the largest non-zero packer code.
+The T3 registry is `artifacts/v2_runs/t2/registry.jsonl` (written by `t2_run.py`).  `artifacts/v2_runs/registry.jsonl` only holds the `plan` lines of `batch_run.py`.
+
+### 3a. Checking a running or finished batch (`verify_t3.py`, read-only)
+Copy the script **outside the checkout** (the packer re-starts `tools/` scripts for every line; never change the checkout while a batch runs), then:
+```
+cp RL_pricing_modified/platform/verify_t3.py $RLP_ROOT/verify_t3.py
+python $RLP_ROOT/verify_t3.py --only t3_S1_M2_P0_seed1          # one run first (a few seconds: most of it is main.py --dry_run)
+python $RLP_ROOT/verify_t3.py                                   # all lines of platform/manifests/t3_rest.txt   (--start/--end: same slice as the packer, --tsv for a table)
+```
+Options: `--root` (default `$RLP_ROOT/RL_pricing_modified`), `--manifest`, `--start/--end`, `--only <run names>`, `--tsv`.  It writes nothing (no files, folders or bytecode) and never looks at `done.txt` for its verdict, only to flag **FALSE_DONE** (listed as done, evidence incomplete; exit code 1).  Status: `OK`; `INCOMPLETE` (fewer than 100 epoch logs: still running or crashed, newest checkpoint shown); `FAIL` (finished but evidence missing, reasons listed).
+Handling FALSE_DONE (no whole-batch rerun), **only after the job of that slice has ended** (the packer appends to `done.txt`; never edit it while the job runs):
+- Training complete (100 epochs) but CRN or export missing: submit a small job running `python tools/post_run.py --setting <S> --market <M> --policy <P> --seed <n> --t3 --w 0.25` (idempotent; exit 1 if it still fails).
+- Training crashed part-way: delete that line from the slice's `done.txt`, re-submit the same slice; `--auto_resume` continues from the newest checkpoint and the packer now verifies the line.
+The fix itself (this branch `v2/t3-exit-code-fix`) may only be pulled onto the platform after the running T3 batch has ended.
 
 ## 4. Send back
-`artifacts/v2_runs/registry.jsonl`, per run `results/<scenario>/results/<run>/{train_log_*.csv,runtime_summary.json,validation_log.json}` and the `tests/` folder, `policy_best.pt`.  Columns `epoch_elapsed_seconds`, `cuda_peak_mb`, `peak_rss_mb` give the timing and memory numbers.
+`artifacts/v2_runs/t2/registry.jsonl` (T3 runs) and `artifacts/v2_runs/registry.jsonl` (plan lines), per run `results/<scenario>/results/<run>/{train_log_*.csv,runtime_summary.json,validation_log.json}` and the `tests/` folder, `policy_best.pt`.  Columns `epoch_elapsed_seconds`, `cuda_peak_mb`, `peak_rss_mb` give the timing and memory numbers.
