@@ -7,7 +7,7 @@ Produces (all on the 20 CRN test days 201-220, 95 % CI; search days 101/102):
   b  : price and share by 4 periods (evolution strategy 8 generations x 14 + coordinate search, as in the round-7 T2b re-search)
 Reused (not recomputed): S1/M2 constant references (r7_gradient/t1_w0p25) and b (t2b/S1_static.json); S0/M2 constant references were reused from t1_r6 (w = 1) in the first pass and redone under sd_v2e_w025 on 2026-12-10 (old files in t3_static/w1_superseded).
 Writes artifacts/v2_runs/t3_static/<setting>_<market>.json and warm-start files <setting>_<market>_start_{P0,P1,b}.json."""
-import argparse, json, sys, time
+import argparse, json, os, sys, time
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
@@ -51,19 +51,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--setting", required=True, choices=["S0", "S1"]); ap.add_argument("--market", required=True, choices=["M0", "M1", "M2", "T3c"])
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--timing", choices=["legacy", "before_dispatch"], default="legacy", help="round 9: driver decision order (env RL_DRIVER_DECISION_TIMING, inherited by the pool)")
+    ap.add_argument("--preset_file", default=None, help="driver preset file under configs/ (default: the cell's file)")
+    ap.add_argument("--out", default=None, help="output folder (default artifacts/v2_runs/t3_static)")
     a = ap.parse_args()
+    if a.timing != "legacy":
+        os.environ["RL_DRIVER_DECISION_TIMING"] = a.timing
+    out_dir = Path(a.out) if a.out else OUT
     t0 = time.time()
     cell = "{}_{}".format(a.setting, a.market)
     pname, pfile, pm = PRESETS[a.market]
+    if a.preset_file:
+        pfile = a.preset_file
+        if pname != "m0_v0rules":
+            pname = json.loads((L.ROOT / "configs" / pfile).read_text())["presets"].keys().__iter__().__next__()
     kw = T1.preset_kw(a.setting, pname, str(L.ROOT / "configs" / pfile), pm)[0]
     folder = str(L.SETTINGS[a.setting]["folder"])
     SR._init(folder, kw)
-    res = dict(cell=cell, config=kw, reused=[])
+    res = dict(cell=cell, config=kw, reused=[], timing=a.timing, preset_file=pfile)
     reuse_const = reuse_b = None
-    if cell == "S1_M2":
+    if cell == "S1_M2" and a.timing == "legacy" and not a.preset_file:
         reuse_const = json.loads((L.WORK / "artifacts/v2_runs/r7_gradient/t1_w0p25/S1.json").read_text())
         reuse_b = json.loads((L.WORK / "artifacts/v2_runs/t2b/S1_static.json").read_text())["b_price4_share4"]
-    OUT.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         if reuse_const:
             p_const, (p1, s1) = reuse_const["const_p_s075"]["p_star"], (reuse_const["p_star"], reuse_const["s_star"]); res["reused"].append("const")
@@ -90,10 +100,10 @@ def main():
                      b=T1.describe(xb[:4], xb[4:], 4, "price and share by 4 periods"))
     res["evaluations"] = cells
     res["elapsed_min"] = (time.time() - t0) / 60
-    (OUT / (cell + ".json")).write_text(json.dumps(res, indent=1))
-    (OUT / (cell + "_start_P1.json")).write_text(json.dumps(dict(p_star=p1, s_star=s1)))
-    (OUT / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if p0_choice == "price4" else dict(p_star=p_const, s_star=0.75)))
-    (OUT / (cell + "_start_b.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in xb[:4]], s_star=[float(x) for x in xb[4:]])))
+    (out_dir / (cell + ".json")).write_text(json.dumps(res, indent=1))
+    (out_dir / (cell + "_start_P1.json")).write_text(json.dumps(dict(p_star=p1, s_star=s1)))
+    (out_dir / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if p0_choice == "price4" else dict(p_star=p_const, s_star=0.75)))
+    (out_dir / (cell + "_start_b.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in xb[:4]], s_star=[float(x) for x in xb[4:]])))
     print("done", cell, {k: (round(v["profit"]), round(v["profit_ci"])) for k, v in cells.items()}, p0_choice, round(res["elapsed_min"]), "min", flush=True)
 
 

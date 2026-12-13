@@ -136,6 +136,8 @@ def write_metadata(args, result_folder):
         "driver_v2_parameters": {
             "driver_decision_period": args.driver_decision_period,
             "driver_busy_decision": args.driver_busy_decision,
+            "driver_decision_timing": args.driver_decision_timing,
+            "driver_dropoff_decision_prob": args.driver_dropoff_decision_prob,
             "income_window": args.income_window,
             "loss_aversion": args.loss_aversion,
             "reference_alpha": args.reference_alpha,
@@ -399,6 +401,12 @@ def get_arguments(argv):
                         help='T_d in minutes: each driver decides once per period at a staggered phase (1 = every minute, V1)')
     parser.add_argument('--driver_busy_decision', choices=['defer', 'skip'], default='defer',
                         help='in-service vehicles: draw when the trip ends (defer) or lose the decision (skip)')
+    parser.add_argument('--driver_decision_timing', choices=['legacy', 'before_dispatch'], default='legacy',
+                        help='legacy: a decision due during a trip is drawn after the next dispatch (original order); '
+                             'before_dispatch: drawn at the arrival minute before the car re-enters dispatch')
+    parser.add_argument('--driver_dropoff_decision_prob', type=float, default=1.0,
+                        help='q: under before_dispatch, probability that the drop-off decision is drawn at arrival '
+                             '(1 = corrected rule, 0 = legacy); ignored under legacy')
     parser.add_argument('--income_window', type=int, default=30, help='T_omega, minutes of the driver income signal')
     parser.add_argument('--loss_aversion', type=float, default=1.0, help='Lambda (1 = no reference dependence)')
     parser.add_argument('--reference_alpha', type=float, default=0.0085, help='alpha_R per minute')
@@ -480,6 +488,8 @@ def get_arguments(argv):
         args.driver_params_used = driver_params.apply_to_args(args)
     except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
+    if not 0.0 <= args.driver_dropoff_decision_prob <= 1.0:
+        parser.error('driver_dropoff_decision_prob must be in [0, 1]')
     if args.driver_decision_period < 1 or args.income_window < 1:
         parser.error('driver_decision_period and income_window must be >= 1')
     try:
@@ -555,6 +565,8 @@ if __name__ == '__main__':
         v2_tag += '_SDm{}'.format(args.driver_signal_demand)
         if args.driver_signal_unmet_weight != 1.0:
             v2_tag += '_UW{}'.format(tag_float(args.driver_signal_unmet_weight))
+    if args.driver_decision_timing != 'legacy':
+        v2_tag += '_DT{}'.format('bd' if args.driver_dropoff_decision_prob >= 1.0 else 'bdq' + tag_float(args.driver_dropoff_decision_prob))
     if args.driver_earnings_signal != 'available':
         v2_tag += '_ES{}_{}'.format(args.driver_earnings_signal, tag_float(args.driver_signal_scale))
     if args.driver_state_dependence:

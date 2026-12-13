@@ -1,0 +1,86 @@
+{
+ "status": "v2_round9_before_dispatch_draft",
+ "date": "2026-12-08",
+ "note": "Round 9: sd_v2e_w025 with driver_decision_timing = before_dispatch; kappa_mean re-calibrated (target unchanged: V0 online fleet at p=1, s=0.75). Settings missing from artifacts/v2_runs/r9_gate/kappa_bd*.json keep the legacy kappa_mean (NOT calibrated for before_dispatch). Source: /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r9_gate/kappa_bd.json",
+ "presets": {
+  "sd_v2e_w025_bd": {
+   "earnings_signal": "available",
+   "signal_demand": "entered",
+   "decision_period": 30,
+   "scenarios": {
+    "nyc242": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.0,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.8832,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S0": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.5,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": 0.0
+     }
+    },
+    "S1": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.5308,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -0.712
+     }
+    },
+    "S2": {
+     "theta_d": 0.3,
+     "kappa_mean": 0.7785,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -0.176
+     }
+    },
+    "S3": {
+     "theta_d": 0.1,
+     "kappa_mean": 1.6553,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -1.7755
+     }
+    },
+    "nyc30_sb": {
+     "theta_d": 0.435275,
+     "kappa_mean": 0.4441,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.176376,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    },
+    "nyc242_sb": {
+     "theta_d": 0.544094,
+     "kappa_mean": -0.1005,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.720471,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    }
+   },
+   "signal_unmet_weight": 0.25,
+   "decision_timing": "before_dispatch"
+  }
+ }
+}

@@ -78,9 +78,10 @@ class Environment:
             seed = getattr(config, "seed", None)
         self.br_random_seed = seed
         seed_sequence = np.random.SeedSequence(seed)
-        passenger_seed, driver_seed, phase_seed = seed_sequence.spawn(3)
+        passenger_seed, driver_seed, phase_seed, dropoff_seed = seed_sequence.spawn(4)  # children are indexed: the first three equal spawn(3)
         self.passenger_rng = np.random.default_rng(passenger_seed)
         self.driver_rng = np.random.default_rng(driver_seed)
+        self.dropoff_rng = np.random.default_rng(dropoff_seed)  # only drawn when 0 < driver_dropoff_decision_prob < 1
 
         # V2 driver module (all defaults reproduce the V1 behaviour exactly):
         # T_d decision period with staggered phases, T_omega income window and
@@ -89,6 +90,15 @@ class Environment:
         self.driver_busy_decision = str(getattr(config, "driver_busy_decision", "defer"))
         if self.driver_busy_decision not in ("defer", "skip"):
             raise ValueError("driver_busy_decision must be defer or skip")
+        # round 9: when does a driver whose decision fell due during a trip (or is due at the arrival minute) decide?
+        #   legacy          : after the next dispatch (the car can be dispatched again first; original behaviour)
+        #   before_dispatch : at the arrival minute, before the car re-enters the dispatch queue
+        self.driver_decision_timing = str(getattr(config, "driver_decision_timing", "legacy"))
+        if self.driver_decision_timing not in ("legacy", "before_dispatch"):
+            raise ValueError("driver_decision_timing must be legacy or before_dispatch")
+        self.dropoff_decision_prob = float(getattr(config, "driver_dropoff_decision_prob", 1.0))
+        if not 0.0 <= self.dropoff_decision_prob <= 1.0:
+            raise ValueError("driver_dropoff_decision_prob must be in [0, 1]")
         self.income_window = max(int(getattr(config, "income_window", 30)), 1)
         self.loss_aversion = float(getattr(config, "loss_aversion", 1.0))
         self.reference_alpha = float(getattr(config, "reference_alpha", 0.0085))
@@ -277,6 +287,32 @@ class Environment:
             v.decision_pending = False
             return True
         return False
+
+    def _decides_at_arrival(self, v):
+        """before_dispatch: does the car that just finished a trip draw its decision now (instead of after the next dispatch)?
+        Yes if a decision is pending or the arrival minute is its decision minute (every minute when T_d = 1), with probability q."""
+        period = self.driver_decision_period
+        if period == 1:
+            due = True
+        else:
+            due = bool(v.decision_pending) or (
+                self.driver_busy_decision == "defer" and (self.clock + int(self.driver_phase[v.id])) % period == 0)
+        if not due:
+            return False
+        q = self.dropoff_decision_prob
+        if q >= 1.0:
+            return True
+        if q <= 0.0:
+            return False
+        return bool(self.dropoff_rng.random() < q)
+
+    def _draw_stay_online(self, v):
+        """(stays_online, probability) with the same driver_rng draw as the in-queue decision."""
+        if self.use_driver_online_br:
+            online_probability = self.driver_online_probability(v.profile, True)
+            return bool(self.driver_rng.random() < online_probability), online_probability
+        stays = bool(self.driver_utility(v.profile) >= 0)
+        return stays, float(stays)
 
     def get_last_step_stats(self):
         return dict(self.last_step_stats)
@@ -559,6 +595,28 @@ class Environment:
                         "event_type": "arrive_available",
                         "zone": int(v.loc),
                     })
+                    if self.driver_decision_timing == "before_dispatch" and self._decides_at_arrival(v):
+                        v.decision_pending = False
+                        stays_online, online_probability = self._draw_stay_online(v)
+                        driver_probability[v.id] = online_probability
+                        driver_outcome[v.id] = float(stays_online)
+                        if not stays_online:
+                            switch_offline += 1
+                            old_loc = v.loc
+                            v.offline_zone = int(old_loc)
+                            v.state = 2
+                            v.trace_from_zone = old_loc
+                            v.trace_to_zone = old_loc
+                            v.trace_total_time = 0
+                            v.trace_movement_type = "offline"
+                            self.veh_count[v.loc] -= 1
+                            self.veh_queue[v.loc].remove(v)
+                            self.active_veh -= 1
+                            vehicle_events.append({
+                                "vehicle_id": int(v.id),
+                                "event_type": "offline",
+                                "zone": int(old_loc),
+                            })
             ## vehicles quit/reposition/rejoin
             elif v.state == 0:
                 if not self._driver_decides(v):

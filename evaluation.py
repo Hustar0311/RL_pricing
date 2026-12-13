@@ -6,6 +6,7 @@ All randomness of demand draws comes from a private ``RandomState(seed)`` so two
 evaluated on the same seed see the same potential demand (common random numbers).
 """
 import copy
+import os
 import types
 
 import numpy as np
@@ -249,6 +250,12 @@ def make_matcher(tt):
 def br_config(seed, **kw):
     base = dict(use_passenger_entry_br=False, use_driver_online_br=False, br_random_seed=seed, seed=seed,
                 action_mode="joint")
+    # round 9: tools can switch the driver decision order for a whole run with RL_DRIVER_DECISION_TIMING=before_dispatch
+    # (and RL_DRIVER_DROPOFF_Q); an explicit config_kw entry wins.  Unset = legacy, step-identical to earlier rounds.
+    if os.environ.get("RL_DRIVER_DECISION_TIMING"):
+        base["driver_decision_timing"] = os.environ["RL_DRIVER_DECISION_TIMING"]
+    if os.environ.get("RL_DRIVER_DROPOFF_Q"):
+        base["driver_dropoff_decision_prob"] = float(os.environ["RL_DRIVER_DROPOFF_Q"])
     base.update(kw)
     return types.SimpleNamespace(**base)
 

@@ -16,8 +16,13 @@ def contract(controller, args):
             "use_passenger_entry_br", "use_driver_online_br",
             "beta_passenger", "beta_driver", "passenger_base_utility", "passenger_price_sensitivity",
             "passenger_wait_sensitivity"]
+    configuration = {key: getattr(args, key, None) for key in keys}
+    # round 9: recorded only when non-default, so every earlier checkpoint keeps matching its contract
+    if getattr(args, "driver_decision_timing", "legacy") != "legacy":
+        configuration["driver_decision_timing"] = args.driver_decision_timing
+        configuration["driver_dropoff_decision_prob"] = float(getattr(args, "driver_dropoff_decision_prob", 1.0))
     return {"action_space": controller.action_spec.metadata(), "time_period": controller.pricer.actor.max_len,
-            "configuration": {key: getattr(args, key, None) for key in keys}}
+            "configuration": configuration}
 
 
 def save_checkpoint(controller, env, args, epoch):

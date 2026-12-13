@@ -39,6 +39,8 @@ def preset_kw(setting, preset="sd_v2", path=None, passenger_model="M2"):
         kw.update(use_driver_online_br=False, driver_state_dependence=False)
         for k in ("driver_kappa_mean", "driver_kappa_delta"):
             kw.pop(k, None)
+    if p.get("decision_timing"):
+        kw["driver_decision_timing"] = p["decision_timing"]
     if p.get("signal_unmet_weight") is not None:
         kw["driver_signal_unmet_weight"] = float(p["signal_unmet_weight"])
     if p.get("signal_demand", "served") != "served":
