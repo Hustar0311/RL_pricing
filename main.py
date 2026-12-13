@@ -451,6 +451,10 @@ def get_arguments(argv):
                         help='share mode training: write per-epoch executed price / share statistics by zone to action_stats.jsonl')
     parser.add_argument('--crn_test', action='store_true', default=False,
                         help='joint/share test mode: score the checkpoint on the 20 CRN test days (seeds 201-220) and write crn_test_epoch<N>.json')
+    parser.add_argument('--eval_timing', choices=['legacy', 'before_dispatch'], default=None,
+                        help='round 9, with --crn_test: score the frozen policy under another driver decision order (output file gets --eval_tag)')
+    parser.add_argument('--eval_kappa_mean', type=float, default=None, help='round 9, with --crn_test: score under this driver kappa_mean')
+    parser.add_argument('--eval_tag', default='', help='round 9: suffix of the crn_test file when --eval_timing / --eval_kappa_mean are used')
     parser.add_argument('--eval_epoch', type=int, default=0, help='with --crn_test: checkpoint epoch (0 = validation-selected / last)')
     parser.add_argument('--dry_run', action='store_true', default=False,
                         help='check configuration, data files and output paths, print a JSON report and exit (no training)')

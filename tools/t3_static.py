@@ -53,6 +53,9 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--timing", choices=["legacy", "before_dispatch"], default="legacy", help="round 9: driver decision order (env RL_DRIVER_DECISION_TIMING, inherited by the pool)")
     ap.add_argument("--preset_file", default=None, help="driver preset file under configs/ (default: the cell's file)")
+    ap.add_argument("--kdelta", type=float, default=None, help="round 9 task 6: override kappa_delta (needs --kmean)")
+    ap.add_argument("--kmean", type=float, default=None, help="round 9 task 6: override kappa_mean")
+    ap.add_argument("--tag", default="", help="suffix of the cell name / output files")
     ap.add_argument("--out", default=None, help="output folder (default artifacts/v2_runs/t3_static)")
     a = ap.parse_args()
     if a.timing != "legacy":
@@ -66,11 +69,16 @@ def main():
         if pname != "m0_v0rules":
             pname = json.loads((L.ROOT / "configs" / pfile).read_text())["presets"].keys().__iter__().__next__()
     kw = T1.preset_kw(a.setting, pname, str(L.ROOT / "configs" / pfile), pm)[0]
+    if a.kdelta is not None:
+        kw["driver_kappa_delta"] = a.kdelta
+    if a.kmean is not None:
+        kw["driver_kappa_mean"] = a.kmean
+    cell = cell + a.tag
     folder = str(L.SETTINGS[a.setting]["folder"])
     SR._init(folder, kw)
     res = dict(cell=cell, config=kw, reused=[], timing=a.timing, preset_file=pfile)
     reuse_const = reuse_b = None
-    if cell == "S1_M2" and a.timing == "legacy" and not a.preset_file:
+    if cell == "S1_M2" and a.kdelta is None and a.timing == "legacy" and not a.preset_file:
         reuse_const = json.loads((L.WORK / "artifacts/v2_runs/r7_gradient/t1_w0p25/S1.json").read_text())
         reuse_b = json.loads((L.WORK / "artifacts/v2_runs/t2b/S1_static.json").read_text())["b_price4_share4"]
     out_dir.mkdir(parents=True, exist_ok=True)

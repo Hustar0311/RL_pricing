@@ -240,12 +240,21 @@ def crn_evaluate(env, controller, train_rates, test_rates, args):
     load_checkpoint(controller, env, args, epoch, training=False)
     controller.pricer.eval()
     _, test_days = ev.day_plan(len(test_rates))
+    suffix = ""
+    if getattr(args, "eval_timing", None) or getattr(args, "eval_kappa_mean", None) is not None:
+        # round 9: the contract check above used the training configuration; the scoring environment may differ in the driver model
+        args = copy.copy(args)
+        if args.eval_timing:
+            args.driver_decision_timing = args.eval_timing
+        if args.eval_kappa_mean is not None:
+            args.driver_kappa_mean = args.eval_kappa_mean
+        suffix = "_" + (args.eval_tag or "override")
     scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
                                   train_rates, test_rates, ev.TEST_SEEDS, test_days)
     keys = ("profit", "orders", "driver_hourly", "mean_active", "take_rate", "low_supply_minutes", "mean_price", "mean_share")
     out = dict(epoch=int(epoch), seeds=list(ev.TEST_SEEDS), profits=[float(m["profit"]) for m in scores],
                **{k: [float(m[k]) for m in scores] for k in keys if all(k in m for m in scores)})
-    path = Path(args.store_res_folder) / "crn_test_epoch{}.json".format(epoch)
+    path = Path(args.store_res_folder) / "crn_test_epoch{}{}.json".format(epoch, suffix)
     path.write_text(json.dumps(out, indent=1))
     return out
 
