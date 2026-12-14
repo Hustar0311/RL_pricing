@@ -4,12 +4,20 @@
 #JSUB -n 16
 #JSUB -o cpu_nyc_static.%J.out
 #JSUB -e cpu_nyc_static.%J.err
-# Submit from the login node:  jsub < platform/jsub/cpu_nyc_static.jsub      (directive spelling follows the Jhinno UniScheduler manual: confirm with `jsub -h` once)
-# Watch: jjobs -u $USER      Details: jjobs -l <jobid>      Kill: jctrl kill <jobid>      Per-user limits: <=10 running, <=2 queued, <=10 days per job -> pack runs (job_packer.py)
+# NYC static references under before_dispatch (round 10; sd_v2e_w025_bdB preset), queue common.  Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/cpu_nyc_static.jsub
+# Two-step search (as locally): NYC-30 full grid, then NYC-242 only around the NYC-30 optimum.  Default = NYC-242 only (sb, orig), centred on the legacy NYC-30 optimum
+# (needs artifacts/v2_runs/t3_static/nyc_sb30.json and nyc_orig30.json uploaded).  Set NYC30_REDO=1 below to re-search NYC-30 first (about 22 h locally per scenario; much less on 16 cores is not guaranteed).
+# Output artifacts/v2_runs/t3_static/nyc_<which>_bd.json (+ _cache.json: re-submit to resume).  2 processes x 1 thread, about 2.2 GB each.
 export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
 source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
-# NYC static references on the CPU pool: 2 processes x 1 thread (about 2.2 GB each)
+NYC30_REDO=0
 export OMP_NUM_THREADS=1
-python tools/t3_nyc_static.py --which sb &
-python tools/t3_nyc_static.py --which orig &
+python platform/check_env.py || true
+if [ "$NYC30_REDO" = 1 ]; then
+  python tools/t3_nyc_static.py --which sb30 --timing before_dispatch &
+  python tools/t3_nyc_static.py --which orig30 --timing before_dispatch &
+  wait
+fi
+python tools/t3_nyc_static.py --which sb --timing before_dispatch &
+python tools/t3_nyc_static.py --which orig --timing before_dispatch &
 wait

@@ -9,7 +9,7 @@
 | A | 代码、网格场景 S1、静态起点 json、`driver_params_nyc.json` | 约 20 MB | `check_env`、网格 S1×M2 P1.5S 1 个 epoch，分别在 `gpu_old` 和 `common` 上 |
 | B | NYC 数据 `nyc_small` 等 | 约 9 GB | NYC-242 P0、`nyc242_sb` P2-K 各 2 个 epoch（`gpu_old`） |
 
-先做 A 再做 B：A 不含任何 NYC 数据，先把环境、代码和计时跑通。B 之前请确认第 2 节标为“需要你确认”的项。
+先做 A 再做 B：A 不含任何 NYC 数据，先把环境、代码和计时跑通。第 2 节的数据边界你已在 2026-12-14 确认，B 可以在 A 通过后直接做。
 
 ## 1. 在 Moderina 上打包（不上传）
 
@@ -32,10 +32,10 @@ bash platform/pack_upload.sh
 | 代码 | `git archive HEAD` | `~/rlp/RL_pricing_modified/` | 约 13 MB（压缩前同量级） | 仓库已跟踪文件，含 `grid_small_dynamic`（S0 网格需求，5.8 MB）和各预设 json | 可上传 |
 | `supply_binding/` | `scenarios/supply_binding` | `~/rlp/scenarios/` | 5.7 MB | 网格场景 S1（合成数据） | 可上传 |
 | 静态起点 | `artifacts/v2_runs/r10/static_B/S1_M2_start_*.json` | `~/rlp/artifacts/v2_runs/r10/static_B/` | 几 KB | 本机静态搜索得到的价格和分成，只有数值 | 可上传 |
-| `driver_params_nyc.json` | `artifacts/nyc_driver_params/` | `~/rlp/artifacts/nyc_driver_params/` | 14 KB | NYC 司机参数（θ_d、Λ、α 等汇总估计值），文件内引用了 D1 的论文和链接，**不含 D1 的任何观测行**。`driver_params.py` 默认会读它 | **需要你确认** |
-| `nyc_small/` | `RL_pricing_baseline/nyc_small` | `~/rlp/RL_pricing_baseline/` | 8.8 GB（`dd_train.npy`、`dd_test.npy` 各 4.4 GB，其余 7 个小文件） | 上游项目的纽约出租车 OD 需求张量、行程时间、`vp`（NYC-242）。**不是 D1**，来自上游仓库的数据，不含个人司机记录 | **需要你确认**（数据许可是否允许传到学校平台做自用计算） |
-| `nyc_agg30/` | `scenarios/nyc_agg30` | `~/rlp/scenarios/` | 139 MB | 由 `nyc_small` 聚合成 30 区的派生数据 | **需要你确认**（同上，派生自 `nyc_small`） |
-| `nyc30_sb/` | `scenarios/nyc30_sb` | `~/rlp/scenarios/` | 40 MB | `nyc_agg30` 的需求×2 版本 | **需要你确认**（同上） |
+| `driver_params_nyc.json` | `artifacts/nyc_driver_params/` | `~/rlp/artifacts/nyc_driver_params/` | 14 KB | NYC 司机参数（θ_d、Λ、α 等汇总估计值），文件内引用了 D1 的论文和链接，**不含 D1 的任何观测行**。`driver_params.py` 默认会读它 | 已确认（同上） |
+| `nyc_small/` | `RL_pricing_baseline/nyc_small` | `~/rlp/RL_pricing_baseline/` | 8.8 GB（`dd_train.npy`、`dd_test.npy` 各 4.4 GB，其余 7 个小文件） | 上游项目的纽约出租车 OD 需求张量、行程时间、`vp`（NYC-242）。**不是 D1**，来自上游仓库的数据，不含个人司机记录 | 已确认（2026-12-14，只上传到你的个人目录，只用于本项目计算，不对外分发） |
+| `nyc_agg30/` | `scenarios/nyc_agg30` | `~/rlp/scenarios/` | 139 MB | 由 `nyc_small` 聚合成 30 区的派生数据 | 已确认（同上） |
+| `nyc30_sb/` | `scenarios/nyc30_sb` | `~/rlp/scenarios/` | 40 MB | `nyc_agg30` 的需求×2 版本 | 已确认（同上） |
 | `nyc242_sb/` | 平台上由 `make_derived.sh` 从 `nyc_small` 生成 | `~/rlp/scenarios/nyc242_sb/` | 约 2.6 GB（本机同大小） | `nyc_small` 的需求×2、保留收入×2.72 版本 | 平台上生成，不另传；生成后与本机 `sha256` 核对 |
 
 D1 只在本机用于估计司机停工模型，估计出的数值写在 `driver_params_nyc.json` 和各预设里。**平台上不需要 D1 的任何文件**。
@@ -56,9 +56,10 @@ mkdir artifacts/v2_runs
 mkdir artifacts/v2_runs/r10
 mkdir artifacts/v2_runs/r10/static_B
 put A/artifacts/nyc_driver_params/driver_params_nyc.json artifacts/nyc_driver_params/
-put A/artifacts/v2_runs/r10/static_B/S1_M2_start_b.json artifacts/v2_runs/r10/static_B/
-put A/artifacts/v2_runs/r10/static_B/S1_M2_start_P0.json artifacts/v2_runs/r10/static_B/
-put A/artifacts/v2_runs/r10/static_B/S1_M2_start_P1.json artifacts/v2_runs/r10/static_B/
+put A/artifacts/v2_runs/r10/static_B/*_start_*.json artifacts/v2_runs/r10/static_B/
+mkdir artifacts/v2_runs/t3_static
+put A/artifacts/v2_runs/t3_static/nyc_sb30.json artifacts/v2_runs/t3_static/
+put A/artifacts/v2_runs/t3_static/nyc_orig30.json artifacts/v2_runs/t3_static/
 mkdir scenarios
 put -r A/scenarios/supply_binding scenarios/
 put A.sha256

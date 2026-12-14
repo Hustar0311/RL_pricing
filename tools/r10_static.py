@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--setting", required=True); ap.add_argument("--market", required=True, choices=["M0", "M1", "M2"])
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
     ap.add_argument("--preset_file", default=PRESET_B); ap.add_argument("--out", required=True); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=14)
+    ap.add_argument("--b_seeds", type=int, nargs="+", default=[0, 1, 2], help="(b) search seeds (user decision 2026-12-14: 3 seeds, keep the one with the best SEARCH-day profit, report the range)")
     ap.add_argument("--start_b", default=None, help="json with p_star/s_star (4-period) used to seed the (b) search instead of (p*, s*)")
     a = ap.parse_args()
     t0 = time.time()
@@ -76,23 +77,32 @@ def main():
         search = lambda pr, sh, per: SR.evaluate(np.atleast_1d(pr), np.atleast_1d(sh), SR.SEARCH_SEEDS, per)[0]
         p0_choice = "price4" if search(p4, [0.75] * 4, 4) > search(p_const, [0.75], 1) else "const"
         print(cell, "P0", p_const, p4.round(3), p0_choice, flush=True)
-        xb, _ = B.search(pool, 4, p1, s1)
-        print(cell, "b", xb.round(3), round((time.time() - t0) / 60), "min", flush=True)
+        cands = []
+        for bs in a.b_seeds:
+            x, v = B.search(pool, 4, p1, s1, seed=bs)
+            cands.append((bs, x, float(v)))
+            print(cell, "b seed", bs, x.round(3), "search profit", round(v), round((time.time() - t0) / 60), "min", flush=True)
+        best = max(cands, key=lambda c: c[2]); xb = best[1]
+        res["b_search"] = [dict(seed=c[0], price=c[1][:4].tolist(), share=c[1][4:].tolist(), search_profit=c[2]) for c in cands]
+        res["b_search_selected_seed"] = best[0]
         res["const"] = describe(pool, p1, s1, 1)
         res["b"] = describe(pool, xb[:4], xb[4:], 4)
+        for r_, c_ in zip(res["b_search"], cands):   # test-day result of every seed (for the range only; the selection used the search days)
+            r_["test_profit"] = float(np.mean(describe(pool, c_[1][:4], c_[1][4:], 4)["days"]["profit"])) if c_[0] != best[0] else float(np.mean(res["b"]["days"]["profit"]))
         res["ref_p1_s075"] = describe(pool, 1.0, 0.75, 1)
         res["P0_const"] = describe(pool, p_const, 0.75, 1); res["P0_price4"] = describe(pool, p4, [0.75] * 4, 4); res["P0_choice"] = p0_choice
     for k in ("profit", "orders", "driver_income", "driver_hourly", "mean_active"):
         res["b_minus_const_" + k] = paired(res["const"]["days"][k], res["b"]["days"][k])
     pc, pb = np.mean(res["const"]["days"]["profit"]), np.mean(res["b"]["days"]["profit"])
     rel = (np.array(res["b"]["days"]["profit"]) / pc - np.array(res["const"]["days"]["profit"]) / pc)
+    res["b_gain_range_pct"] = [float(100 * (min(r["test_profit"] for r in res["b_search"]) / pc - 1)), float(100 * (max(r["test_profit"] for r in res["b_search"]) / pc - 1))]   # over the search seeds, vs the constant
     res["b_gain_pct"] = [float(100 * rel.mean()), float(100 * 1.96 * rel.std(ddof=1) / np.sqrt(len(rel)))]
     res["elapsed_min"] = (time.time() - t0) / 60
     (out / (cell + ".json")).write_text(json.dumps(res, indent=1))
     (out / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if p0_choice == "price4" else dict(p_star=p_const, s_star=0.75)))
     (out / (cell + "_start_P1.json")).write_text(json.dumps(dict(p_star=p1, s_star=s1)))
     (out / (cell + "_start_b.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in xb[:4]], s_star=[float(x) for x in xb[4:]])))
-    print("done", cell, "const", round(pc), (p1, s1), "b", round(pb), "gain%", np.round(res["b_gain_pct"], 2), round(res["elapsed_min"]), "min", flush=True)
+    print("done", cell, "const", round(pc), (p1, s1), "b", round(pb), "gain%", np.round(res["b_gain_pct"], 2), "range over seeds", np.round(res["b_gain_range_pct"], 2), round(res["elapsed_min"]), "min", flush=True)
 
 
 if __name__ == "__main__":

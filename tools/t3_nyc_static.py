@@ -88,7 +88,10 @@ def main():
     prices = np.r_[1 / 3, np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4)]
     gens, pop = (8, 14) if full else (5, 12)
     if a.which in REGION_FROM:   # restricted region around the NYC-30 optimum
-        c = json.loads((OUT / ("nyc_%s%s.json" % (REGION_FROM[a.which], SUFFIX))).read_text())
+        cf = OUT / ("nyc_%s%s.json" % (REGION_FROM[a.which], SUFFIX))
+        if not cf.exists() and SUFFIX:   # NYC-30 not re-searched under before_dispatch: centre the NYC-242 region on the legacy NYC-30 optimum (round 10 decision, see the report)
+            cf = OUT / ("nyc_%s.json" % REGION_FROM[a.which]); res["region_from_legacy_nyc30"] = True
+        c = json.loads(cf.read_text())
         pc, sc_ = c.get("p_star", c.get("p_const")), c.get("s_star", 0.75)
         prices = np.unique(np.round(np.clip(np.arange(pc - 0.3, pc + 0.3 + 1e-9, 0.1), 1 / 3, 3.0), 4))
         res["region"] = dict(center_from=REGION_FROM[a.which], p=pc, s=sc_)

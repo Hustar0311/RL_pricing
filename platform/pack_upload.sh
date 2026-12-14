@@ -12,8 +12,9 @@ U="$WORK/tmp/upload"; rm -rf "$U"; mkdir -p "$U/A/artifacts/nyc_driver_params" "
 git rev-parse HEAD > "$U/COMMIT"
 git archive --format=tar.gz --prefix=RL_pricing_modified/ HEAD -o "$U/A/rlp_code.tar.gz"          # tracked files only (no .git, no results)
 cp "$U/COMMIT" "$U/A/COMMIT"
-cp "$WORK/artifacts/nyc_driver_params/driver_params_nyc.json" "$U/A/artifacts/nyc_driver_params/"   # NEEDS YOUR CONFIRMATION (section 2)
-cp "$WORK"/artifacts/v2_runs/r10/static_B/S1_M2_start_*.json "$U/A/artifacts/v2_runs/r10/static_B/"
+cp "$WORK/artifacts/nyc_driver_params/driver_params_nyc.json" "$U/A/artifacts/nyc_driver_params/"   # approved by you 2026-12-14 (own use, no redistribution)
+cp "$WORK"/artifacts/v2_runs/r10/static_B/*_start_*.json "$U/A/artifacts/v2_runs/r10/static_B/"   # every cell present now (S1_M2 for the timing job; the rest are used by the later T3 reruns)
+mkdir -p "$U/A/artifacts/v2_runs/t3_static"; cp "$WORK/artifacts/v2_runs/t3_static/nyc_sb30.json" "$WORK/artifacts/v2_runs/t3_static/nyc_orig30.json" "$U/A/artifacts/v2_runs/t3_static/"   # legacy NYC-30 optimum: centre of the NYC-242 search region
 cp -r "$WORK/scenarios/supply_binding" "$U/A/scenarios/"
 # B is NOT copied (9 GB, the disk is tight): it is uploaded from where it lives, the checksums are taken in place
 ( cd "$U/A" && find . -type f | sed 's#^\./##' | sort | xargs sha256sum > ../A.sha256 )

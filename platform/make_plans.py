@@ -6,6 +6,7 @@
  plans/nyc_t8_t9.json         T8 (P0 / P1 / P1.5 / P2-K, M2 and M1) and T9 (P2-K vs P1.5 / P2, K comparison), 3 seeds; epochs = EPOCHS (decide after the timing job)
  manifests/t8_t9.txt          one `plan platform/plans/nyc_t8_t9.json <job>` line per job (job_packer.py)
  manifests/t10_s1m2.txt       round 10 task 3: S1 x M2, P0 / P1S3 / P1.5S / P2S / P2KS x seeds 1-5 (25 lines; T2_R10=1 is set by _common.sh)
+ manifests/t10_rest.txt       round 10 decision 4: every other T3 cell (S0: M0/M1/M2, S1: M0/M1) x 5 seeds, 105 lines; same T2_R10 convention
  (manifests/t3_rest.txt is the legacy-order T3 queue and is no longer written)
 NYC warm starts (residual_start files) come from tools/t3_nyc_static.py (artifacts/v2_runs/t3_static/nyc_*.json) and are written to platform/starts/ by this script when those results exist."""
 import json, sys
@@ -51,6 +52,8 @@ def main():
     n = dump("platform/plans/nyc_t8_t9.json", jobs, EPOCHS)
     Path(ROOT / "platform/manifests/t8_t9.txt").write_text("".join("plan platform/plans/nyc_t8_t9.json %s\n" % j["name"] for j in jobs))
     Path(ROOT / "platform/manifests/t10_s1m2.txt").write_text("".join("t3 S1 M2 %s %d\n" % (p, sd) for p in ("P0", "P1S3", "P1.5S", "P2S", "P2KS") for sd in range(1, 6)))
+    cls = {"M0": ("P0", "P1S3", "P1.5S", "P2S"), "M1": ("P0", "P1S3", "P1.5S", "P2S"), "M2": ("P0", "P1S3", "P1.5S", "P2S", "P2KS")}
+    Path(ROOT / "platform/manifests/t10_rest.txt").write_text("".join("t3 %s %s %s %d\n" % (st, m, p, sd) for st, m in (("S0", "M2"), ("S0", "M1"), ("S0", "M0"), ("S1", "M1"), ("S1", "M0")) for p in cls[m] for sd in range(1, 6)))
     print("t8_t9 jobs:", n)
 
 
