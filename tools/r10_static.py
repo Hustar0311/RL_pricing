@@ -16,7 +16,9 @@ PRESET_B = "driver_model_v2e_w025_bdB.json"
 
 
 def kw_of(setting, market, kmean=None, kdelta=None, q=1.0, preset_file=PRESET_B):
-    kw = G.kw_for(setting, "before_dispatch", kmean, market, str(L.ROOT / "configs" / preset_file))
+    if kmean is None and market != "M0":   # target-B kappa from the preset file (kw_for itself reads the sd_v2e_w025 base preset: only kappa_mean differs)
+        kmean = json.loads((L.ROOT / "configs" / preset_file).read_text())["presets"]["sd_v2e_w025_bdB"]["scenarios"][setting]["kappa_mean"]
+    kw = G.kw_for(setting, "before_dispatch", kmean, market)
     if kdelta is not None and market != "M0":
         kw["driver_kappa_delta"] = kdelta
     if q != 1.0:

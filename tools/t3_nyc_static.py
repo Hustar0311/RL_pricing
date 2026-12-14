@@ -22,10 +22,14 @@ CFG = dict(sb=dict(key="nyc242_sb", folder=L.WORK / "scenarios" / "nyc242_sb", e
 REGION_FROM = dict(sb="sb30", orig="orig30")
 
 
+SUFFIX = ""   # round 10: "_bd" = before_dispatch with the sd_v2e_w025_bdB preset (output files nyc_<which>_bd*.json); "" = legacy order, unchanged
+
+
 def build_kw(which):
     c = CFG[which]
-    data, _ = DP.load(str(L.ROOT / "configs" / "driver_model_v2e_w025.json")); p = data["presets"]["sd_v2e_w025"]; sc = p["scenarios"][c["key"]]
-    return dict(use_passenger_entry_br=c["entry"], passenger_model="M2", passenger_wait_sensitivity=0.1, use_driver_online_br=True, driver_state_dependence=True,
+    pf, pn = ("driver_model_v2e_w025_bdB.json", "sd_v2e_w025_bdB") if SUFFIX else ("driver_model_v2e_w025.json", "sd_v2e_w025")
+    data, _ = DP.load(str(L.ROOT / "configs" / pf)); p = data["presets"][pn]; sc = p["scenarios"][c["key"]]
+    return dict(**({"driver_decision_timing": "before_dispatch"} if SUFFIX else {}), use_passenger_entry_br=c["entry"], passenger_model="M2", passenger_wait_sensitivity=0.1, use_driver_online_br=True, driver_state_dependence=True,
                 beta_driver=sc["theta_d"], driver_kappa_mean=sc["kappa_mean"], driver_kappa_delta=sc["kappa_delta"], driver_decision_period=30,
                 driver_earnings_signal="available", driver_signal_demand="entered", driver_signal_unmet_weight=0.25)
 
@@ -73,15 +77,18 @@ def es4(cache, dim_s, p0, s0, seed=0, generations=8, population=14):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--which", choices=list(CFG), required=True)
+    ap.add_argument("--timing", choices=["legacy", "before_dispatch"], default="legacy")
     a = ap.parse_args()
+    global SUFFIX
+    SUFFIX = "_bd" if a.timing == "before_dispatch" else ""
     SR.MINUTES = 2880
     kw = build_kw(a.which); SR._init(str(CFG[a.which]["folder"]), kw)
-    cache = Cache(OUT / ("nyc_%s_cache.json" % a.which)); t0 = time.time(); res = dict(which=a.which, config=kw)
+    cache = Cache(OUT / ("nyc_%s%s_cache.json" % (a.which, SUFFIX))); t0 = time.time(); res = dict(which=a.which, config=kw)
     full = a.which in ("sb30", "orig30")
     prices = np.r_[1 / 3, np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4)]
     gens, pop = (8, 14) if full else (5, 12)
     if a.which in REGION_FROM:   # restricted region around the NYC-30 optimum
-        c = json.loads((OUT / ("nyc_%s.json" % REGION_FROM[a.which])).read_text())
+        c = json.loads((OUT / ("nyc_%s%s.json" % (REGION_FROM[a.which], SUFFIX))).read_text())
         pc, sc_ = c.get("p_star", c.get("p_const")), c.get("s_star", 0.75)
         prices = np.unique(np.round(np.clip(np.arange(pc - 0.3, pc + 0.3 + 1e-9, 0.1), 1 / 3, 3.0), 4))
         res["region"] = dict(center_from=REGION_FROM[a.which], p=pc, s=sc_)
@@ -112,7 +119,7 @@ def main():
         ev[name] = dict(price=np.atleast_1d(pr).tolist(), share=np.atleast_1d(sh).tolist(), mean=float(np.mean(days)), ci=float(1.96 * np.std(days, ddof=1) / len(days) ** 0.5), days=days)
     res["evaluations"] = ev; res["elapsed_h"] = (time.time() - t0) / 3600
     cache.path.write_text(json.dumps(cache.d))
-    (OUT / ("nyc_%s.json" % a.which)).write_text(json.dumps(res, indent=1)); print("done", a.which, {k: round(v["mean"]) for k, v in ev.items()}, flush=True)
+    (OUT / ("nyc_%s%s.json" % (a.which, SUFFIX))).write_text(json.dumps(res, indent=1)); print("done", a.which, {k: round(v["mean"]) for k, v in ev.items()}, flush=True)
 
 
 if __name__ == "__main__":
