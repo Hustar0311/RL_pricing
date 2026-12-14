@@ -1,0 +1,21 @@
+#!/bin/bash
+#JSUB -J timing_gpu
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o timing_gpu.%J.out
+#JSUB -e timing_gpu.%J.err
+# First real GPU timing (round 10).  Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/timing_gpu.jsub
+# Content: check_env (GPU), NYC-242 original P0 and nyc242_sb P2-K (2 epochs each), then grid S1 x M2 P1.5S (1 epoch, smoke run) on the card; timing_report.py prints the numbers to paste back.
+# Needs: nyc_small, scenarios/nyc242_sb, scenarios/supply_binding, artifacts/v2_runs/r10/static_B/S1_M2_start_b.json (see platform/FIRST_RUN.md).
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+hostname; date; nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv 2>&1 | head -3
+python platform/check_env.py
+T2_OMP=8 T2_DEVICE=cuda python tools/t2_run.py --setting S1 --policy P1.5S --seed 5 --t3 --market M2 --smoke      # grid, 1 epoch, on the card
+if [ -f "$RLP_ROOT/scenarios/nyc242_sb/dd_train.npy" ] && [ -f "$RLP_ROOT/RL_pricing_baseline/nyc_small/dd_train.npy" ]; then
+  python tools/batch_run.py platform/plans/nyc_timing_gpu.json --registry "$RLP_ROOT/artifacts/v2_runs/registry.jsonl"   # NYC-242, 2 epochs each
+else
+  echo "NYC data not uploaded yet (stage B): NYC timing skipped"
+fi
+python platform/timing_report.py --queue gpu_old

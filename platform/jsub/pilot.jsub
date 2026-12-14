@@ -7,6 +7,7 @@
 #JSUB -e pilot.%J.err
 # Submit from the login node:  jsub < platform/jsub/pilot.jsub      (directive spelling follows the Jhinno UniScheduler manual: confirm with `jsub -h` once)
 # Watch: jjobs -u $USER      Details: jjobs -l <jobid>      Kill: jctrl kill <jobid>      Per-user limits: <=10 running, <=2 queued, <=10 days per job -> pack runs (job_packer.py)
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
 source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
 python platform/check_env.py
 python tools/batch_run.py platform/plans/nyc30_pilot.json --registry "$RLP_ROOT/artifacts/v2_runs/registry.jsonl"   # NYC-30 original P0, 100 epochs

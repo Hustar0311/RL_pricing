@@ -25,7 +25,7 @@ def main():
                 del running[name]
                 if rc == 0:   # default post step (2026-12-10): CRN test-day evaluation + policy_best.pt export, own PID file
                     parts = name.split("_")
-                    if parts[0] == "t3":
+                    if parts[0] in ("t3", "t10"):
                         post = ["--setting", parts[1], "--market", parts[2], "--policy", parts[3], "--seed", parts[4][4:], "--t3"]
                     else:
                         post = ["--setting", parts[1], "--policy", parts[2], "--seed", parts[3][4:]]
@@ -46,7 +46,7 @@ def main():
             t3 = len(first) == 4   # round 8: "<setting> <market> <policy> <seed>" = T3 run
             if t3:
                 st, mk, pol, seed = first
-                name = "t3_{}_{}_{}_seed{}".format(st, mk, pol, seed)
+                name = "{}_{}_{}_{}_seed{}".format("t10" if os.environ.get("T2_R10") else "t3", st, mk, pol, seed)
                 extra = ["--market", mk, "--t3"]
             else:
                 st, pol, seed = first

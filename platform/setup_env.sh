@@ -1,4 +1,7 @@
 #!/bin/bash
+# RETIRED on the school platform: the environment `rlp` (Python 3.8.20, torch 2.4.1+cu118, numpy 1.24.3, scipy 1.10.1, pandas 2.0.3, tensorboard 2.14.0) was installed offline on 2026-12-14 and verified (pip check, CPU tensors, CUDA libraries).
+# Do NOT run it there (the login node has no internet).  It is kept only for a machine with internet access: run it with FORCE=1.
+[ "${FORCE:-0}" = 1 ] || { echo "setup_env.sh: environment already installed on the platform (see FIRST_RUN.md); set FORCE=1 to run anyway"; exit 0; }
 # One-time environment on the school platform (user space only, no root).  Conda is used because the nodes run glibc 2.17 (RedHat 7.8):
 # conda/pip binary wheels are fine, self-compiled binaries are not.  Home directories and conda environments are NOT shared between the
 # `common` (CPU) and `gpu_old` (GPU) resource pools -> run this script once per pool (login node of that pool), with the same <ROOT> layout.

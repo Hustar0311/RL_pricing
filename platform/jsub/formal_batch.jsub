@@ -7,6 +7,7 @@
 #JSUB -e formal_batch.%J.err
 # Submit from the login node:  jsub < platform/jsub/formal_batch.jsub      (directive spelling follows the Jhinno UniScheduler manual: confirm with `jsub -h` once)
 # Watch: jjobs -u $USER      Details: jjobs -l <jobid>      Kill: jctrl kill <jobid>      Per-user limits: <=10 running, <=2 queued, <=10 days per job -> pack runs (job_packer.py)
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
 source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
 # one packed job = one slice of the manifest; submit up to 4 of them at the same time (4 cards), e.g. slices 0-9, 10-19, ... :  START=0 END=10 jsub < ...
 python platform/check_env.py

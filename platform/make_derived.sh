@@ -4,7 +4,7 @@
 set -euo pipefail
 ROOT="${1:?usage: make_derived.sh <ROOT>}"
 cd "$ROOT/RL_pricing_modified"
-source "$ROOT/.venv/bin/activate"
+source "$ROOT/miniconda3/bin/activate" rlp
 python tools/make_nyc_sb.py --base ../RL_pricing_baseline/nyc_small --m 2 --c 2.720471 --out ../scenarios/nyc242_sb
 python - <<'PY'
 import numpy as np

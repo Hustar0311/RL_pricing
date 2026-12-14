@@ -32,9 +32,11 @@
   "--allow_draft_driver_params",
   "--disable_process_audit",
   "--driver_preset",
-  "sd_v2e_w025",
+  "sd_v2e_w025_bdB",
   "--driver_preset_json",
-  "configs/driver_model_v2e_w025.json"
+  "configs/driver_model_v2e_w025_bdB.json",
+  "--driver_decision_timing",
+  "before_dispatch"
  ],
  "jobs": [
   {

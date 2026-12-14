@@ -1,0 +1,19 @@
+#!/bin/bash
+#JSUB -J timing_cpu
+#JSUB -q common
+#JSUB -n 16
+#JSUB -o timing_cpu.%J.out
+#JSUB -e timing_cpu.%J.err
+# CPU timing (round 10), queue common.  Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/timing_cpu.jsub
+# Content: check_env, then grid S1 x M2 P1.5S (1 epoch, smoke run) with 5 threads (the production setting) and with 16 threads.
+# The two NYC cases on CPU take about 80-95 min per epoch locally (7 GB RSS), so they only run if you submit with NYC_CPU=1 in the environment of the script (edit the line below to 1).
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+NYC_CPU=0
+hostname; date; lscpu | grep -E "Model name|^CPU\(s\)|Thread|MHz" | head -5; free -g | head -2
+python platform/check_env.py
+T2_OMP=5 T2_DEVICE=cpu python tools/t2_run.py --setting S1 --policy P1.5S --seed 5 --t3 --market M2 --smoke
+mv "$RLP_ROOT/artifacts/v2_runs/t2/t10_S1_M2_P1.5S_seed5.log" "$RLP_ROOT/artifacts/v2_runs/t2/t10_S1_M2_P1.5S_seed5_omp5.log" 2>/dev/null
+T2_OMP=16 T2_DEVICE=cpu python tools/t2_run.py --setting S1 --policy P1.5S --seed 6 --t3 --market M2 --smoke
+[ "$NYC_CPU" = 1 ] && OMP_NUM_THREADS=16 python tools/batch_run.py platform/plans/nyc_timing_cpu.json --registry "$RLP_ROOT/artifacts/v2_runs/registry.jsonl"
+python platform/timing_report.py --queue common

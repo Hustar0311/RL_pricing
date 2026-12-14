@@ -30,7 +30,7 @@ def last_record(name):
 def one(setting, policy, seed, w, start="warm", market=None, epochs=100):
     """-> (ok, message).  ok only if the CRN file of the best epoch and policy_best.pt both exist afterwards (an already exported run, whose full checkpoint is gone, is ok)."""
     t3 = market is not None
-    name = "t3_{}_{}_{}_seed{}".format(setting, market, policy, seed) if t3 else "t2w25_{}_{}_{}_seed{}".format(setting, policy, start, seed)
+    name = "{}_{}_{}_{}_seed{}".format(R.PFX, setting, market, policy, seed) if t3 else "t2w25_{}_{}_{}_seed{}".format(setting, policy, start, seed)
     rec = last_record(name)
     _, args = R.build(SimpleNamespace(setting=setting, policy=policy, start=start, seed=seed, epochs=epochs, passenger_model="M2", w=w, t3=t3, market=market or "M2"))
     models, results = W.folders(args)
@@ -68,7 +68,7 @@ def main():
         for name in sorted(W.finished()):
             _, st, pol, start, seed = name.split("_")
             oks.append(report(*one(st, pol, int(seed[4:]), a.w, start)))
-        for name in sorted(W.finished("t3_")):
+        for name in sorted(W.finished(R.PFX + "_")):
             _, st, mk, pol, seed = name.split("_")
             oks.append(report(*one(st, pol, int(seed[4:]), a.w, market=mk)))
     else:

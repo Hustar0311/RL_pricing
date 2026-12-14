@@ -30,6 +30,8 @@ T2B = ("P1.5S4", "P2S4")
 STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
+R10 = bool(os.environ.get("T2_R10"))      # round 10: T3-style runs under before_dispatch with target-B kappa (preset sd_v2e_w025_bdB), names t10_*, warm starts from r10/static_B
+PFX = "t10" if R10 else "t3"
 NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
 LR_SCALE = 0.1      # P2S: share-row actor update x 0.1
 CLIP = 0.2          # P2S: |share - s*| <= 0.2
@@ -58,11 +60,13 @@ def build(a):
     share_policy, variant = VARIANTS[a.policy]
     w025 = a.w == 0.25
     t3, market = getattr(a, "t3", False), getattr(a, "market", "M2")
-    tag = ("t3" if t3 else "t2") + variant + ("W25" if w025 else "") + ("" if a.seed == 5 else "s{}".format(a.seed))
+    tag = (PFX if t3 else "t2") + variant + ("W25" if w025 else "") + ("" if a.seed == 5 else "s{}".format(a.seed))
     name = "t2_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed) if not w025 else "t2w25_{}_{}_{}_seed{}".format(a.setting, a.policy, a.start, a.seed)
     if t3:   # round 8: T3 main experiment, always sd_v2e_w025 and a warm start from the static reference of the cell (tools/t3_static.py)
-        name = "t3_{}_{}_{}_seed{}".format(a.setting, market, a.policy, a.seed)
+        name = "{}_{}_{}_{}_seed{}".format(PFX, a.setting, market, a.policy, a.seed)
     preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
+    if t3 and R10 and market != "M0":
+        preset_name, preset_file = "sd_v2e_w025_bdB", WORK / "RL_pricing_modified" / "configs" / "driver_model_v2e_w025_bdB.json"
     if t3 and market == "M0":   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
         preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
@@ -70,6 +74,8 @@ def build(a):
             "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", os.environ.get("T2_DEVICE", "cpu"),
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
             "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
+    if t3 and R10:
+        args += ["--driver_decision_timing", "before_dispatch"]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
     if a.policy in ("P2S", "P1.5S", "P2KS") + T2B:
@@ -87,7 +93,7 @@ def build(a):
     if a.start == "warm":
         if t3:
             cls = "P0" if share_policy == "P0" else ("P1" if share_policy == "P1" else "b")
-            sfile = WORK / "artifacts" / "v2_runs" / "t3_static" / "{}_{}_start_{}.json".format(a.setting, market, cls)
+            sfile = WORK / "artifacts" / "v2_runs" / ("r10/static_B" if R10 else "t3_static") / "{}_{}_start_{}.json".format(a.setting, market, cls)
             args += ["--residual_start", str(sfile), "--residual_zero_init"]
             if share_policy == "P1":
                 args += ["--kappa_init", str(json.loads(sfile.read_text())["s_star"])]
@@ -159,7 +165,10 @@ def main():
     t0 = time.time()
     with open(OUT / "{}.log".format(name), "w") as log:
         rc = subprocess.run(cmd, cwd=str(ROOT), stdout=log, stderr=subprocess.STDOUT, env=env).returncode
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(ROOT)).decode().strip()
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(ROOT), stderr=subprocess.DEVNULL).decode().strip()
+    except (OSError, subprocess.CalledProcessError):   # platform copy without .git (git archive): the COMMIT file written at packing time
+        commit = (ROOT / "COMMIT").read_text().strip() if (ROOT / "COMMIT").exists() else "unknown"
     with open(OUT / "registry.jsonl", "a") as reg:
         reg.write(json.dumps(dict(name=name, args=args, exit_code=rc, seconds=time.time() - t0, code_commit=commit, preset_file_sha256=__import__("hashlib").sha256(PRESET.read_bytes()).hexdigest())) + "\n")
     print(name, "exit", rc, "%.0f s" % (time.time() - t0))

@@ -147,13 +147,13 @@ def main():
     ap.add_argument("--only", nargs="*", default=None, help="run names, e.g. t3_S1_M2_P0_seed1"); ap.add_argument("--tsv", action="store_true")
     a = ap.parse_args()
     root = Path(a.root).resolve()
-    manifest = a.manifest or str(root / "platform" / "manifests" / "t3_rest.txt")
+    manifest = a.manifest or str(root / "platform" / "manifests" / "t10_s1m2.txt")
     lines = read_manifest(manifest, a.start, a.end)
     reg, done = registry(root), done_keys(root)
     rows = []
     for ln in lines:
         key = " ".join(ln)
-        name = "t3_{}_{}_{}_seed{}".format(ln[1], ln[2], ln[3], ln[4])
+        name = "{}_{}_{}_{}_seed{}".format(_t2_run(root).PFX, ln[1], ln[2], ln[3], ln[4])
         if a.only and name not in a.only:
             continue
         r = check_line(root, ln, reg)
