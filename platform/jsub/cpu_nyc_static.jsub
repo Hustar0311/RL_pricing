@@ -5,12 +5,12 @@
 #JSUB -o cpu_nyc_static.%J.out
 #JSUB -e cpu_nyc_static.%J.err
 # NYC static references under before_dispatch (round 10; sd_v2e_w025_bdB preset), queue common.  Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/cpu_nyc_static.jsub
-# Two-step search (as locally): NYC-30 full grid, then NYC-242 only around the NYC-30 optimum.  Default = NYC-242 only (sb, orig), centred on the legacy NYC-30 optimum
-# (needs artifacts/v2_runs/t3_static/nyc_sb30.json and nyc_orig30.json uploaded).  Set NYC30_REDO=1 below to re-search NYC-30 first (about 22 h locally per scenario; much less on 16 cores is not guaranteed).
+# Two-step search (as locally): NYC-30 full grid, then NYC-242 only around the NYC-30 optimum.  NYC30_REDO=1 (default): re-search NYC-30 first (about 22 h locally per scenario, one thread each), then NYC-242 around the new optimum.
+# NYC30_REDO=0: NYC-242 only, centred on the legacy NYC-30 optimum (needs artifacts/v2_runs/t3_static/nyc_sb30.json and nyc_orig30.json uploaded).
 # Output artifacts/v2_runs/t3_static/nyc_<which>_bd.json (+ _cache.json: re-submit to resume).  2 processes x 1 thread, about 2.2 GB each.
 export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
 source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
-NYC30_REDO=0
+NYC30_REDO=1   # 1: the NYC-30 spot check failed the 1% rule (const point -2.75%), so all four scenarios are re-searched; set 0 only if the full spot check ends up below 1%
 export OMP_NUM_THREADS=1
 python platform/check_env.py || true
 if [ "$NYC30_REDO" = 1 ]; then
