@@ -1,0 +1,64 @@
+#!/usr/bin/env python
+"""Round 10 S1xM2 retrain summary (before_dispatch, target-B kappa).  python tools/r10_summary.py
+Per class (P0, P1S3, P1.5S, P2S, P2KS) x 5 seeds: 20 CRN test-day profit; class mean and CI, increments, gap to the class's own best static policy
+(P0: better of const-price / 4-period price at s=.75 [P0_choice]; P1S3: constant (p*,s*); P1.5S, P2S, P2KS: 4-period (b)); also gap to (b) for every class.
+Writes artifacts/v2_runs/r10/s1m2_summary.{json,md}."""
+import json, sys
+from pathlib import Path
+import numpy as np
+W = Path(__file__).resolve().parents[2]
+TESTS = W / "RL_pricing_modified/results/.._scenarios_supply_binding/tests"
+OUT = W / "artifacts/v2_runs/r10"
+TAG = {"P0": "t10W25", "P1S3": "t10S13W25", "P1.5S": "t10S15W25", "P2S": "t10SW25", "P2KS": "t10K4SW25"}
+REF = {"P0": "P0", "P1S3": "const", "P1.5S": "b", "P2S": "b", "P2KS": "b"}
+PAIRS = [("P1S3", "P0"), ("P1.5S", "P1S3"), ("P2S", "P1.5S"), ("P2KS", "P2S"), ("P2S", "P0"), ("P2KS", "P0")]
+KEYS = ["profit", "orders", "driver_hourly", "mean_active", "mean_price", "mean_share"]
+st = json.loads((OUT / "static_B/S1_M2.json").read_text())
+
+
+def load(pol, seed):
+    pre = "TD3_CNN_perm_auto_Gaussian_0_0_%s%s_BR_" % (TAG[pol], "" if seed == 5 else "s%d" % seed)
+    fs = [f for d in TESTS.iterdir() if d.name.startswith(pre) for f in d.glob("*/crn_test_epoch*.json")]
+    assert len(fs) == 1, (pol, seed, fs)
+    return json.loads(fs[0].read_text())
+
+
+def sdays(name):
+    return st[name]["days"]
+
+
+ref_p0 = st["P0_choice"]; ref_p0 = "P0_price4" if ref_p0 == "price4" else "P0_const"
+refs = {"P0": sdays(ref_p0), "const": sdays("const"), "b": sdays("b")}
+D = {p: {s: load(p, s) for s in range(1, 6)} for p in TAG}
+rng = np.random.default_rng(20261214)
+
+
+def boot(per_seed, B=10000):  # per_seed: list of (20,) arrays -> stratified bootstrap of the mean
+    out = np.empty(B); n = len(per_seed)
+    for b in range(B):
+        pick = rng.integers(0, n, n); out[b] = np.mean([per_seed[i][rng.integers(0, len(per_seed[i]), len(per_seed[i]))].mean() for i in pick])
+    return np.percentile(out, [2.5, 97.5])
+
+
+js = dict(static={k: dict(mean=float(np.mean(refs[k]["profit"]))) for k in refs}, classes={}, increments={})
+md = ["### S1 x M2, before_dispatch, target-B kappa: 25 runs (5 classes x 5 seeds), 20 CRN test days", "",
+      "| class | profit (95% CI) | per-seed means | own best static | gap to own static | gap to (b) | orders | driver $/h | online | price | share |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+for p in TAG:
+    prof = {s: np.array(D[p][s]["profits"]) for s in D[p]}
+    m = float(np.mean([v.mean() for v in prof.values()])); lo, hi = boot(list(prof.values()))
+    rs = float(np.mean(refs[REF[p]]["profit"])); rb = float(np.mean(refs["b"]["profit"]))
+    ex = {k: float(np.mean([np.mean(D[p][s][k]) for s in D[p]])) for k in KEYS[1:] if k in D[p][1]}
+    js["classes"][p] = dict(mean=m, ci=[float(lo), float(hi)], per_seed={s: float(v.mean()) for s, v in prof.items()}, ref=REF[p], ref_profit=rs,
+                            gap_own_pct=100 * (rs - m) / rs, gap_b_pct=100 * (rb - m) / rb, extra=ex)
+    md.append("| %s | %.0f (%.0f, %.0f) | %s | %s %.0f | %+.2f%% | %+.2f%% | %.0f | %.1f | %.2f | %.2f | %.2f |" % (
+        p, m, lo, hi, " ".join("%.0f" % v.mean() for v in prof.values()), REF[p], rs, 100 * (rs - m) / rs, 100 * (rb - m) / rb,
+        ex.get("orders", float("nan")), ex.get("driver_hourly", float("nan")), ex.get("mean_active", float("nan")), ex.get("mean_price", float("nan")), ex.get("mean_share", float("nan"))))
+md += ["", "(gap = static - RL, so positive means RL below its static reference)", "", "| increment | mean (95% CI) | seeds positive |", "|---|---|---|"]
+for a, b in PAIRS:
+    diff = [np.array(D[a][s]["profits"]) - np.array(D[b][s]["profits"]) for s in range(1, 6)]
+    mean = float(np.mean([d.mean() for d in diff])); lo, hi = boot(diff)
+    npos = sum(d.mean() > 0 for d in diff)
+    js["increments"]["%s-%s" % (a, b)] = dict(mean=mean, ci=[float(lo), float(hi)], seeds_positive=int(npos))
+    md.append("| %s - %s | %+.0f (%+.0f, %+.0f) | %d/5 |" % (a, b, mean, lo, hi, npos))
+(OUT / "s1m2_summary.json").write_text(json.dumps(js, indent=1)); (OUT / "s1m2_summary.md").write_text("\n".join(md) + "\n")
+print("\n".join(md)); print("static means:", {k: round(v["mean"]) for k, v in js["static"].items()}, "P0 ref:", ref_p0)
