@@ -63,18 +63,20 @@ for a, b in PAIRS:
 (OUT / "s1m2_summary.json").write_text(json.dumps(js, indent=1)); (OUT / "s1m2_summary.md").write_text("\n".join(md) + "\n")
 print("\n".join(md)); print("static means:", {k: round(v["mean"]) for k, v in js["static"].items()}, "P0 ref:", ref_p0)
 
-# ---- round-10 decision 1 (2026-12-14): gap to the (b) of the SELECTED search seed and to the best of the 3 search seeds (test days); constant: selected vs best grid point (diagnostic only)
-q3 = json.loads((OUT / "q3/S1_M2_M2_q1.0_dk3.7.json").read_text()); cc = json.loads((OUT / "constcheck.json").read_text())["q1.0"]
-b_sel = float(np.mean(q3["b"]["days"]["profit"])); b_best = max(r["test_profit"] for r in q3["b_search"]); c_sel = float(np.mean(q3["const"]["days"]["profit"])); c_best = max(r[2] for r in cc)
-md2 = ["", "### 两种口径的差距（静态参照 − RL，正值 = RL 更低）", "", "| 类 | RL | 参照 | 对被选中的种子 | 对三个种子中测试最高的 |", "|---|---|---|---|---|"]
+# ---- protocol v2 references (decision 2026-12-15): gap to the selected solution and to the best of the 3 search seeds (test days); old (single/2-day) reference for comparison
+pv = json.loads((OUT / "proto2/S1_M2.json").read_text()); gridf = json.loads((OUT / "proto2/S1_M2_constgrid.json").read_text())
+b_sel = float(np.mean(pv["b"]["days"]["profit"])); b_best = max(c["test_profit"] for c in pv["b_search"]); c_sel = float(np.mean(pv["const"]["days"]["profit"])); c_best = max(c["test_profit"] for c in pv["const_search"])
+c_grid = max(float(np.mean(pt["days"]["profit"])) for pt in gridf["points"])
+old = json.loads((OUT / "q3/S1_M2_M2_q1.0_dk3.7.json").read_text()); b_old = float(np.mean(old["b"]["days"]["profit"])); c_old = float(np.mean(old["const"]["days"]["profit"]))
+md2 = ["", "### 两种口径的差距（静态参照 − RL，正值 = RL 更低；参照 = 协议 v2）", "", "| 类 | RL | 静态参照 | 对被选中的种子 | 对三个种子中测试最高的 | 对旧参照 |", "|---|---|---|---|---|---|"]
 js["gap2"] = {}
 for p in TAG:
     m = js["classes"][p]["mean"]
     if p in ("P1.5S", "P2S", "P2KS"):
-        g = (100 * (b_sel - m) / b_sel, 100 * (b_best - m) / b_best); name = "(b) 选中 %.0f / 最高 %.0f" % (b_sel, b_best)
+        g = (100 * (b_sel - m) / b_sel, 100 * (b_best - m) / b_best, 100 * (b_old - m) / b_old); name = "(b) 选中 %.0f / 3 种子最高 %.0f（旧 %.0f）" % (b_sel, b_best, b_old)
     elif p == "P1S3":
-        g = (100 * (c_sel - m) / c_sel, 100 * (c_best - m) / c_best); name = "常数 选中 %.0f / 网格最好 %.0f（后者用测试日挑，仅诊断）" % (c_sel, c_best)
+        g = (100 * (c_sel - m) / c_sel, 100 * (c_best - m) / c_best, 100 * (c_old - m) / c_old); name = "常数 选中 %.0f / 3 种子最高 %.0f（旧 %.0f；细网格测试日最好 %.0f，仅诊断）" % (c_sel, c_best, c_old, c_grid)
     else:
         continue
-    js["gap2"][p] = dict(sel=g[0], best=g[1]); md2.append("| %s | %.0f | %s | %+.2f%% | %+.2f%% |" % (p, m, name, g[0], g[1]))
+    js["gap2"][p] = dict(sel=g[0], best=g[1], old=g[2]); md2.append("| %s | %.0f | %s | %+.2f%% | %+.2f%% | %+.2f%% |" % (p, m, name, g[0], g[1], g[2]))
 (OUT / "s1m2_summary.json").write_text(json.dumps(js, indent=1)); (OUT / "s1m2_summary.md").write_text("\n".join(md) + "\n" + "\n".join(md2) + "\n"); print("\n".join(md2))
