@@ -93,7 +93,7 @@ def build(a):
     if a.start == "warm":
         if t3:
             cls = "P0" if share_policy == "P0" else ("P1" if share_policy == "P1" else "b")
-            sfile = WORK / "artifacts" / "v2_runs" / ("r10/static_B" if R10 else "t3_static") / "{}_{}_start_{}.json".format(a.setting, market, cls)
+            sfile = WORK / "artifacts" / "v2_runs" / (os.environ.get("T2_R10_START", "r10/static_B") if R10 else "t3_static") / "{}_{}_start_{}.json".format(a.setting, market, cls)
             args += ["--residual_start", str(sfile), "--residual_zero_init"]
             if share_policy == "P1":
                 args += ["--kappa_init", str(json.loads(sfile.read_text())["s_star"])]

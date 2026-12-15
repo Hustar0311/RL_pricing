@@ -34,3 +34,9 @@ def test_on_is_before_dispatch_target_b():
     assert args[args.index("--driver_decision_timing") + 1] == "before_dispatch"
     assert args[args.index("--driver_preset") + 1] == "sd_v2e_w025_bdB" and args[args.index("--driver_preset_json") + 1].endswith("driver_model_v2e_w025_bdB.json")
     assert "r10/static_B" in args[args.index("--residual_start") + 1] and args[args.index("-n") + 1].startswith("t10")
+
+
+def test_r10_start_dir_env(monkeypatch):
+    monkeypatch.setenv("T2_R10_START", "r10/proto2")
+    pfx, (name, args) = build(True)
+    assert "r10/proto2" in args[args.index("--residual_start") + 1]

@@ -1,0 +1,27 @@
+#!/bin/bash
+#JSUB -J cpu_t3_rest
+#JSUB -q common
+#JSUB -n 56
+#JSUB -o cpu_t3_rest.%J.out
+#JSUB -e cpu_t3_rest.%J.err
+# T3 reruns (manifest t10_rest.txt, 105 runs) in at most 10 jobs.  Job k (k = 0..9): START=$((k*11)), 11 packers x 1 run each, 5 threads per run (55 of the 56 cores).
+# Warm starts come from artifacts/v2_runs/r10/proto2/ (protocol-v2 static solutions).  NOT submitted yet: the user submits after the timing results (see platform/SUBMIT_T3_REST.md).
+export RLP_ROOT="$HOME/rlp"
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export T2_R10_START=r10/proto2
+export OMP_NUM_THREADS=5
+python platform/check_env.py || true
+PACKERS=${PACKERS:-11}; PER=${PER:-1}
+pids=()
+for ((k = 0; k < PACKERS; k++)); do
+  python platform/job_packer.py --manifest platform/manifests/${MANIFEST:-t10_rest.txt} --start $((${START:-0} + k*PER)) --end $((${START:-0} + (k+1)*PER)) --device cpu &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null' TERM
+job_rc=0
+for p in "${pids[@]}"; do
+  wait "$p"; r=$?
+  while [ "$r" -gt 128 ] && kill -0 "$p" 2>/dev/null; do wait "$p"; r=$?; done
+  [ "$r" -gt "$job_rc" ] && job_rc=$r
+done
+exit $job_rc
