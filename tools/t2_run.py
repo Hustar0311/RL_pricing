@@ -31,7 +31,7 @@ STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
 R10 = bool(os.environ.get("T2_R10"))      # round 10: T3-style runs under before_dispatch with target-B kappa (preset sd_v2e_w025_bdB), names t10_*, warm starts from r10/static_B
-PFX = "t10" if R10 else "t3"
+PFX = os.environ.get("T2_PFX") or ("t10" if R10 else "t3")   # T2_PFX=timing: run names timing_*, so timing runs never look like formal t10_* runs
 NOISE_SCALE = 0.1   # P2N: share exploration noise x 0.1
 LR_SCALE = 0.1      # P2S: share-row actor update x 0.1
 CLIP = 0.2          # P2S: |share - s*| <= 0.2

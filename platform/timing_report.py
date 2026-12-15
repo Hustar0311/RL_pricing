@@ -41,5 +41,5 @@ reg = os.path.join(root, "artifacts", "v2_runs", "t2", "registry.jsonl")
 if os.path.exists(reg):
     for l in open(reg):
         r = json.loads(l)
-        if r["name"].startswith("t10_") and "seed5" in r["name"] or "seed6" in r["name"]:
+        if r["name"].startswith(("t10_", "timing_")):
             print("registry", r["name"], "exit", r["exit_code"], "%.0f s" % r["seconds"])

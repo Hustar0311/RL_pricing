@@ -1,0 +1,23 @@
+#!/bin/bash
+#JSUB -J timing_cpu_full
+#JSUB -q common
+#JSUB -n 60
+#JSUB -R "span[hosts=1]"
+#JSUB -o timing_cpu_full.%J.out
+#JSUB -e timing_cpu_full.%J.err
+# Full-load CPU timing: 12 grid S1 x M2 P1.5S processes at once, 5 threads each (the production setting), seeds 101-112, 1 epoch (smoke), names timing_*.
+# Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/timing_cpu_full.jsub
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+hostname; date; lscpu | grep -E "Model name|^CPU\(s\)|Thread|MHz" | head -5; free -g | head -2
+python platform/check_env.py
+MEMLOG="$RLP_ROOT/tmp/timing_cpu_full.$LSB_JOBID.mem"; : > "$MEMLOG"
+( while true; do ps -u "$USER" -o rss= -C python | awk '{s+=$1} END {print int(s/1024)}' >> "$MEMLOG"; sleep 5; done ) &
+SAMPLER=$!
+for s in $(seq 101 112); do
+  T2_PFX=timing T2_OMP=5 T2_DEVICE=cpu python tools/t2_run.py --setting S1 --policy P1.5S --seed $s --t3 --market M2 --smoke &
+done
+wait $(jobs -p | grep -v "^$SAMPLER$") 2>/dev/null
+kill $SAMPLER 2>/dev/null
+echo "total python RSS peak over the 12 processes (MB, sampled every 5 s): $(sort -n "$MEMLOG" | tail -1)"
+python platform/timing_report.py --queue common

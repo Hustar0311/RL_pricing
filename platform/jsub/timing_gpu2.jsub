@@ -1,0 +1,14 @@
+#!/bin/bash
+#JSUB -J timing_gpu2
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o timing_gpu2.%J.out
+#JSUB -e timing_gpu2.%J.err
+# GPU timing, per-zone P2 (no share groups): nyc242_sb and nyc30_sb, 2 epochs each, before_dispatch.  Run names timing_*.  Submit from ln03:  jsub < RL_pricing_modified/platform/jsub/timing_gpu2.jsub
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+hostname; date; nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv 2>&1 | head -3
+python platform/check_env.py
+python tools/batch_run.py platform/plans/nyc_timing_gpu2.json --registry "$RLP_ROOT/artifacts/v2_runs/registry.jsonl"
+python platform/timing_report.py --queue gpu_old
