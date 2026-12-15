@@ -1,6 +1,6 @@
 # 第一次上机操作清单（笃学资源池，账号 2025122073）
 
-状态：2026-12-14 起草，**所有命令由你在 Moderina 终端和 `ln03` 上执行**。我不登录、不上传、不提交作业。环境 `rlp` 已装好并验证（见《高算平台-笃学资源池使用与环境记录》），本清单从代码和数据上传开始。所有计时和训练作业使用 `before_dispatch` 与目标 B 的 κ̄（预设 `sd_v2e_w025_bdB`，由 `platform/jsub/_common.sh` 里的 `T2_R10=1` 和计划文件里的参数固定）。
+状态：2026-12-14 起草，2026-12-15 按实测更新（阶段 A、B 和全部计时已跑完，数字见 `TIMING.md`），**所有命令由你在 Moderina 终端和 `ln03` 上执行**。我不登录、不上传、不提交作业。环境 `rlp` 已装好并验证（见《高算平台-笃学资源池使用与环境记录》），本清单从代码和数据上传开始。所有计时和训练作业使用 `before_dispatch` 与目标 B 的 κ̄（预设 `sd_v2e_w025_bdB`，由 `platform/jsub/_common.sh` 里的 `T2_R10=1` 和计划文件里的参数固定）。
 
 ## 0. 总体顺序
 
@@ -36,7 +36,7 @@ bash platform/pack_upload.sh
 | `nyc_small/` | `RL_pricing_baseline/nyc_small` | `~/rlp/RL_pricing_baseline/` | 8.8 GB（`dd_train.npy`、`dd_test.npy` 各 4.4 GB，其余 7 个小文件） | 上游项目的纽约出租车 OD 需求张量、行程时间、`vp`（NYC-242）。**不是 D1**，来自上游仓库的数据，不含个人司机记录 | 已确认（2026-12-14，只上传到你的个人目录，只用于本项目计算，不对外分发） |
 | `nyc_agg30/` | `scenarios/nyc_agg30` | `~/rlp/scenarios/` | 139 MB | 由 `nyc_small` 聚合成 30 区的派生数据 | 已确认（同上） |
 | `nyc30_sb/` | `scenarios/nyc30_sb` | `~/rlp/scenarios/` | 40 MB | `nyc_agg30` 的需求×2 版本 | 已确认（同上） |
-| `nyc242_sb/` | 平台上由 `make_derived.sh` 从 `nyc_small` 生成 | `~/rlp/scenarios/nyc242_sb/` | 约 2.6 GB（本机同大小） | `nyc_small` 的需求×2、保留收入×2.72 版本 | 平台上生成，不另传；生成后与本机 `sha256` 核对 |
+| `nyc242_sb/` | 平台上由 `make_derived.sh` 从 `nyc_small` 生成 | `~/rlp/scenarios/nyc242_sb/` | 约 2.6 GB（本机同大小） | `nyc_small` 的需求×2、保留收入×2.72 版本 | 平台上由 `make_derived.sh` 生成（已带 `--minutes 2880 --c 2.720471`，只写前 2880 分钟，与本机相同；不带 `--minutes` 会写 10080 分钟、8.8 GB，与本机不一致）；生成约 1 分钟，登录节点可跑；生成后与本机 `sha256` 核对，9 个文件已逐个相同 |
 
 D1 只在本机用于估计司机停工模型，估计出的数值写在 `driver_params_nyc.json` 和各预设里。**平台上不需要 D1 的任何文件**。
 
@@ -91,6 +91,17 @@ cd RL_pricing_modified && T2_R10=1 python tools/t2_run.py --setting S1 --policy 
 
 ## 4. 阶段 A 的计时作业（先 GPU 再 CPU，一次一个）
 
+**命名与环境**：计时运行一律用 `timing_` 前缀，不与正式的 `t10_*` 混用。`tools/t2_run.py` 读环境变量 `T2_PFX`：`T2_PFX=timing` 时网格运行名为 `timing_S1_M2_P1.5S_seed<n>`；NYC 计划文件里的运行名本来就是 `timing_*`。同名运行的检查点已存在时 `t2_run.py` 会拒绝启动（换种子或先移走旧结果），旧计时结果已移到 `~/rlp/timing_archive/`。非登录 shell 的 `ssh chd-hpc '命令'` 找不到 `jsub`、`jjobs`，要用 `ssh chd-hpc 'bash -l'`。
+
+作业脚本（都在 `platform/jsub/`）：
+
+| 脚本 | 队列和资源 | 内容 |
+|---|---|---|
+| `timing_gpu.jsub` | `gpu_old`，1 卡，8 核 | 网格 smoke；NYC-242 P0、`nyc242_sb` P2-K、`nyc30_sb` P2-K 各 2 个 epoch（计划 `nyc_timing_gpu.json`） |
+| `timing_gpu2.jsub` | `gpu_old`，1 卡，8 核 | `nyc242_sb` 和 `nyc30_sb` 逐区 P2 各 2 个 epoch（计划 `nyc_timing_gpu2.json`） |
+| `timing_cpu.jsub` | `common`，16 核 | 网格 smoke 的 5 线程和 16 线程各一次 |
+| `timing_cpu_full.jsub` | `common`，60 核（`span[hosts=1]`） | 12 个网格进程同时跑，各 5 线程，种子 101–112 |
+
 先看队列限制和你的额度（命令只查询）：
 
 ```bash
@@ -100,7 +111,7 @@ jsub -h 2>&1 | head -30
 
 确认 `#JSUB -J`（作业名）、`-q`、`-n`、`-gpgpu 1`、`-o`、`-e` 在 `jsub -h` 里都存在；`-J` 如果不存在，把它从 `platform/jsub/*.jsub` 里删掉即可，不影响其他项。
 
-**作业 1：`gpu_old`，1 张卡，8 核。**内容：`check_env`、网格 S1×M2 P1.5S 1 个 epoch（`--smoke`）、`timing_report.py`；若阶段 B 数据已在，再加 NYC-242 P0 与 `nyc242_sb` P2-K 各 2 个 epoch。预计 5–10 分钟（只含网格部分）。
+**作业 1：`gpu_old`，1 张卡，8 核。**内容：`check_env`、网格 S1×M2 P1.5S 1 个 epoch（`--smoke`）、`timing_report.py`；若阶段 B 数据已在，再加 NYC-242 P0 与 `nyc242_sb` P2-K 各 2 个 epoch。实测整个作业（含 NYC 三个运行）58 分钟 53 秒，只含网格部分约 1 分钟。
 
 ```bash
 cd ~/rlp
@@ -140,10 +151,10 @@ EOF
 ssh chd-hpc
 source ~/rlp/miniconda3/bin/activate rlp
 cd ~/rlp && sha256sum -c B.sha256                # B.sha256 在 Moderina 的 tmp/upload/ 下，同样用 sftp 的 put 传到 ~/rlp
-bash RL_pricing_modified/platform/make_derived.sh ~/rlp      # 生成 scenarios/nyc242_sb（约 2.6 GB），再对照本机校验和
+bash RL_pricing_modified/platform/make_derived.sh ~/rlp      # 生成 scenarios/nyc242_sb（2880 分钟，约 2.6 GB，约 1 分钟），再对照本机校验和
 ```
 
-随后重新提交 `timing_gpu.jsub`（现在会多跑 NYC 两个例子）。如果不想重复网格部分，可以只提交 `batch_run`：
+随后重新提交 `timing_gpu.jsub`（现在会多跑 NYC 三个例子）。注意网格 smoke 的运行名在检查点已存在时会被拒绝（无害，约 4 秒）。如果不想重复网格部分，可以只提交 `batch_run`：
 
 ```bash
 cd ~/rlp/RL_pricing_modified && python tools/batch_run.py platform/plans/nyc_timing_gpu.json --registry ~/rlp/artifacts/v2_runs/registry.jsonl
@@ -162,4 +173,4 @@ cd ~/rlp/RL_pricing_modified && python tools/batch_run.py platform/plans/nyc_tim
 
 ## 7. 费用提示
 
-`common` 0.04 元/核·小时，`gpu_old` 0.80 元/卡·小时（精确到秒）。作业 1 约 0.2 元，作业 2 约 0.2–0.5 元，阶段 B 的 NYC 计时最多几元，任何计时作业都远低于 10 元。存储每账号 2 TB 免费。
+`common` 0.04 元/核·小时，`gpu_old` 0.80 元/卡·小时（精确到秒）。作业 1 约 0.2 元，作业 2 约 0.2–0.5 元，阶段 B 的 NYC 计时最多几元，任何计时作业都远低于 10 元。存储每账号 2 TB 免费（BeeGFS 的 `beegfs-ctl --getquota --uid $(id -u)` 显示硬限制为 unlimited，已用量见该命令）。实测：作业 1 不到 0.02 元，作业 2 约 0.01 元，三个 NYC 运行的 GPU 作业约 0.8 元，满载 CPU 作业约 0.03 元，逐区 P2 作业约 0.22 元。全部实测数字和 100 个 epoch 的墙钟、费用估算见 `TIMING.md`。
