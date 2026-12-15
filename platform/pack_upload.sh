@@ -8,12 +8,13 @@ WORK=/home/hustar/Documents/Projects/RL_Pricing
 cd "$WORK/RL_pricing_modified"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "tracked files are modified: commit first (the archive is made from HEAD)"; exit 1; }
 git rev-parse HEAD > /dev/null
-U="$WORK/tmp/upload"; rm -rf "$U"; mkdir -p "$U/A/artifacts/nyc_driver_params" "$U/A/artifacts/v2_runs/r10/static_B" "$U/A/scenarios" "$U/B"
+U="$WORK/tmp/upload"; rm -rf "$U"; mkdir -p "$U/A/artifacts/nyc_driver_params" "$U/A/artifacts/v2_runs/r10/static_B" "$U/A/artifacts/v2_runs/r10/proto2" "$U/A/scenarios" "$U/B"
 git rev-parse HEAD > "$U/COMMIT"
 git archive --format=tar.gz --prefix=RL_pricing_modified/ HEAD -o "$U/A/rlp_code.tar.gz"          # tracked files only (no .git, no results)
 cp "$U/COMMIT" "$U/A/COMMIT"
 cp "$WORK/artifacts/nyc_driver_params/driver_params_nyc.json" "$U/A/artifacts/nyc_driver_params/"   # approved by you 2026-12-14 (own use, no redistribution)
 cp "$WORK"/artifacts/v2_runs/r10/static_B/*_start_*.json "$U/A/artifacts/v2_runs/r10/static_B/"   # every cell present now (S1_M2 for the timing job; the rest are used by the later T3 reruns)
+cp "$WORK"/artifacts/v2_runs/r10/proto2/*_start_*.json "$U/A/artifacts/v2_runs/r10/proto2/" 2>/dev/null || echo "WARN: no protocol-v2 start files yet (run r10_proto_all first)"
 mkdir -p "$U/A/artifacts/v2_runs/t3_static"; cp "$WORK/artifacts/v2_runs/t3_static/nyc_sb30.json" "$WORK/artifacts/v2_runs/t3_static/nyc_orig30.json" "$U/A/artifacts/v2_runs/t3_static/"   # legacy NYC-30 optimum: centre of the NYC-242 search region
 cp -r "$WORK/scenarios/supply_binding" "$U/A/scenarios/"
 # B is NOT copied (9 GB, the disk is tight): it is uploaded from where it lives, the checksums are taken in place
