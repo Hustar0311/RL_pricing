@@ -2,6 +2,16 @@
 
 Branch `v2/decoupled-share-scalable`.  The cluster facts below are the platform's own (Appendix A of the round-8 task book); the job scripts are templates to edit once.
 
+## 0a. Static search protocol (v2, 2026-12-15) — applies to every static reference, NYC and platform included
+Full text: vault note `RL文档数据库/30-实验/静态搜索协议.md`; implementation `tools/r10_proto.py` (one cell), `tools/r10_proto_all.py` (all grid cells), `tools/r10_q4`-style cell lists live in the latter.
+- Search days: 3 sets of 8 (D0 = seeds 101-108, D1 = 111-118, D2 = 121-128); validation 301-303 and test 201-220 are never used for search.
+- Search seeds: 3, for the constant (p*, s*) AND the 4-period (b); seed j uses D_j (and rng seed j for the (b) evolution strategy).
+- Constant: coarse grid p 0.9-3.0 step 0.1 x s 0.05-0.80 step 0.05 on D0, then a fine grid (p +-0.1, s +-0.05, step 0.025 for both) on all 24 search days; seed-j solution = argmax of the mean over D_j.
+- (b): evolution strategy (8 generations x 14, sigma decay 0.8, elite 4) + 3 rounds of batch coordinate search (16 neighbours), started at the selected constant.
+- Selection: of the 3 candidates the best mean profit over the pooled 24 search days; report the 3 test-day profits (range).  Test days never select anything.
+- Every fine-grid constant point is also evaluated on the 20 test days (`<cell>_constgrid.json`) for the allocation robustness check.
+- Cost: about 22 min per grid cell on 14 local processes (S0xM0).  NYC jobs (2880-minute days) scale with the number of simulated days: plan the job split from the timing results, not from this figure.
+
 ## 0. Platform facts (Appendix A)
 - Queue `common`: 9 CPU nodes, 64 cores / 256 GB each, RedHat 7.8.  Queue `gpu_old`: 1 node, 4 x RTX 3090 (24 GB), glibc 2.17, **exclusive mode** (one job per card), no MIG.
 - 2 TB free quota on a parallel file system.  Home directories and conda environments are **separate per resource pool** (CPU pool and GPU pool): set up the environment twice.
