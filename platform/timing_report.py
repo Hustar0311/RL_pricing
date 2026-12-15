@@ -24,7 +24,7 @@ except Exception as e:  # noqa
 print("nvidia-smi:", sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"))
 print("cpu:", sh("lscpu | grep 'Model name'"), "| cores", os.cpu_count(), "| mem", sh("free -g | sed -n 2p"))
 print("%-70s %7s %12s %12s %12s %12s" % ("run (results folder)", "epochs", "mean_epoch_s", "max_epoch_s", "cuda_peak_MB", "rss_peak_MB"))
-logs = sorted(glob.glob(os.path.join(root, "RL_pricing_modified", "results", "*", "results", "*", "train_log_*.csv")))
+logs = sorted(glob.glob(os.path.join(root, "RL_pricing_modified", "results", "**", "train_log_*.csv"), recursive=True))
 runs = {}
 for f in logs:
     d = os.path.dirname(f)
@@ -35,7 +35,7 @@ for d, fs in sorted(runs.items()):
     rows = list(csv.DictReader(open(f)))
     col = lambda k: [float(r[k]) for r in rows if r.get(k) not in (None, "")]
     ep = col("epoch_elapsed_seconds"); cu = col("cuda_peak_mb"); rs = col("peak_rss_mb")
-    print("%-70s %7d %12.1f %12.1f %12s %12s" % (os.path.basename(d)[-70:], len(rows), sum(ep) / max(len(ep), 1), max(ep or [0]), "%.0f" % max(cu) if cu else "-", "%.0f" % max(rs) if rs else "-"))
+    print("%-70s %7d %12.1f %12.1f %12s %12s" % (os.path.relpath(d, os.path.join(root, "RL_pricing_modified", "results")).split("/results/")[-1][-70:], len(rows), sum(ep) / max(len(ep), 1), max(ep or [0]), "%.0f" % max(cu) if cu else "-", "%.0f" % max(rs) if rs else "-"))
 reg = os.path.join(root, "artifacts", "v2_runs", "t2", "registry.jsonl")
 if os.path.exists(reg):
     for l in open(reg):
