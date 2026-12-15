@@ -170,7 +170,7 @@ def main():
     except (OSError, subprocess.CalledProcessError):   # platform copy without .git (git archive): the COMMIT file written at packing time
         commit = (ROOT / "COMMIT").read_text().strip() if (ROOT / "COMMIT").exists() else "unknown"
     with open(OUT / "registry.jsonl", "a") as reg:
-        reg.write(json.dumps(dict(name=name, args=args, exit_code=rc, seconds=time.time() - t0, code_commit=commit, preset_file_sha256=__import__("hashlib").sha256(PRESET.read_bytes()).hexdigest())) + "\n")
+        reg.write(json.dumps(dict(name=name, args=args, exit_code=rc, seconds=time.time() - t0, code_commit=commit, preset_file_sha256=__import__("hashlib").sha256(Path(args[args.index("--driver_preset_json") + 1]).read_bytes()).hexdigest())) + "\n")
     print(name, "exit", rc, "%.0f s" % (time.time() - t0))
     if rc != 0:   # a failed or killed training run must not look like success to the caller (queue_run, job_packer)
         sys.exit(128 - rc if rc < 0 else rc)   # killed by signal n -> 128 + n, as a shell reports it
