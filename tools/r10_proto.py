@@ -136,7 +136,7 @@ def main():
         tb = {}
         for c in cand_b:
             r = pool.map(R.day, [(np.array(c["price"]), np.array(c["share"]), 4, d) for d in TEST], chunksize=1); tb[c["seed"]] = r
-            c["test_profit"] = float(np.mean([x["profit"] for x in r]))
+            c["test_profit"] = float(np.mean([x["profit"] for x in r])); c["days"] = {k: [x[k] for x in r] for k in r[0]}
         res["b"] = dict(price=sel_b["price"], share=sel_b["share"], days={k: [x[k] for x in tb[sel_b["seed"]]] for k in tb[sel_b["seed"]][0]})
         # P0 references and the (p = 1, s = 0.75) reference
         pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
