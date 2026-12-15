@@ -74,13 +74,14 @@ def zero_actor_output(pricer):
 
 
 def validate(env, controller, train_rates, test_rates, args):
-    """Mean profit of the frozen policy over the 3 validation days (checkpoint selection only)."""
+    """Mean profit of the frozen policy over the validation days (3 by default, --validation_days N; checkpoint selection only)."""
     import evaluation as ev
     controller.pricer.eval()
     try:
         val_days, _ = ev.day_plan(len(test_rates))
         scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
-                                      train_rates, test_rates, ev.VALIDATION_SEEDS, val_days)
+                                      train_rates, test_rates, ev.validation_seeds(getattr(args, 'validation_days', 3)), val_days,
+                                      full_horizon=getattr(args, 'eval_full_horizon', False))
     finally:
         controller.pricer.actor.train()
         controller.pricer.critic.train()
@@ -103,6 +104,10 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
         _warmup(env, controller, rates, args, "train")
     controller.pricer.actor.train()
     controller.pricer.critic.train()
+    if getattr(args, "replay_epochs", 10) != 10:   # round 11: replay capacity in epochs (default 10 = unchanged: 10 * T_train / frequency transitions)
+        import collections
+        cap = max(10, (int(args.replay_epochs) * len(rates)) // args.frequency)
+        controller.buffer.memory = collections.deque(controller.buffer.memory, maxlen=cap); controller.buffer.size = cap
     history = []
     previous = Path(args.store_res_folder) / "train_log_{}.csv".format(args.resume)
     if args.resume and previous.exists():
@@ -211,14 +216,18 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
             row["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
         except ImportError:
             pass
-        save_checkpoint(controller, env, args, epoch+1)
+        every = int(getattr(args, "checkpoint_every", 1))   # round 11: NYC checkpoints hold the whole replay (10 epochs), so they are written every N epochs only
+        saved = every <= 1 or (epoch + 1) % every == 0 or epoch + 1 == args.n_epochs
+        if saved:
+            save_checkpoint(controller, env, args, epoch+1)
         if args.val_every and val_rates is not None and (epoch + 1) % args.val_every == 0:
             validation.append(dict(epoch=epoch + 1, validation_profit=validate(env, controller, rates, val_rates, args)))
             best = max(validation, key=lambda r: r["validation_profit"])
             validation_path.write_text(json.dumps(dict(history=validation, best_epoch=best["epoch"]), indent=1))
             validation = validation
         best_epoch = max(validation, key=lambda r: r["validation_profit"])["epoch"] if validation else None
-        prune_checkpoints(args, epoch + 1, args.keep_checkpoints, best_epoch)
+        if saved:
+            prune_checkpoints(args, epoch + 1, args.keep_checkpoints, best_epoch)
         pd.DataFrame(history).to_csv(Path(args.store_res_folder) / "train_log_{}.csv".format(epoch+1), index=False)
         (Path(args.store_res_folder) / "training_diagnostics_{}.json".format(epoch+1)).write_text(
             json.dumps(diagnostics, indent=2), encoding="utf-8")
@@ -250,9 +259,10 @@ def crn_evaluate(env, controller, train_rates, test_rates, args):
             args.driver_kappa_mean = args.eval_kappa_mean
         suffix = "_" + (args.eval_tag or "override")
     scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
-                                  train_rates, test_rates, ev.TEST_SEEDS, test_days)
+                                  train_rates, test_rates, ev.TEST_SEEDS[:int(getattr(args, 'crn_days', 20))], test_days,
+                                  full_horizon=getattr(args, 'eval_full_horizon', False))
     keys = ("profit", "orders", "driver_hourly", "mean_active", "take_rate", "low_supply_minutes", "mean_price", "mean_share")
-    out = dict(epoch=int(epoch), seeds=list(ev.TEST_SEEDS), profits=[float(m["profit"]) for m in scores],
+    out = dict(epoch=int(epoch), seeds=list(ev.TEST_SEEDS[:int(getattr(args, 'crn_days', 20))]), profits=[float(m["profit"]) for m in scores],
                **{k: [float(m[k]) for m in scores] for k in keys if all(k in m for m in scores)})
     path = Path(args.store_res_folder) / "crn_test_epoch{}{}.json".format(epoch, suffix)
     path.write_text(json.dumps(out, indent=1))

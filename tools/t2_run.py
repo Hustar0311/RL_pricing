@@ -17,8 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT.parent
 OUT = WORK / "artifacts" / "v2_runs" / "t2"
 PRESET = WORK / "artifacts" / "nyc_driver_params" / "driver_model_v2e_draft.json"
-DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/"}
-GAMMA = {"S0": "0.1", "S1": "0.5"}
+DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/", "N30": "../scenarios/nyc30_sb/", "N242": "../scenarios/nyc242_sb/", "O242": "../RL_pricing_baseline/nyc_small/"}
+GAMMA = {"S0": "0.1", "S1": "0.5", "N30": "0.1", "N242": "0.1", "O242": "0.1"}
+# round 11: NYC settings (T8 / T9).  N30 = nyc30_sb, N242 = nyc242_sb, O242 = NYC-242 original (price only, market M0).  Always the bdB preset, whole-horizon (2880 min) validation and 10 CRN test days;
+# warm starts <T2_R10_START>/<cell>_start_*.json with cell = sb30_M2, sb_M2, orig_M0 (tools/r10_proto.py --nyc).
+NYC = {"N30": dict(key="nyc30_sb", cell="sb30_M2"), "N242": dict(key="nyc242_sb", cell="sb_M2"), "O242": dict(key="nyc242", cell="orig_M0")}
 
 
 VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D"),
@@ -38,6 +41,8 @@ CLIP = 0.2          # P2S: |share - s*| <= 0.2
 
 
 def group_file(setting, k=K_GROUPS):
+    if setting in NYC:   # NYC scenarios ship their own K = 4 zone groups
+        return (ROOT / DATA[setting]).resolve() / "groups_k4.npy"
     """Zone groups for P2-K.  Grid (16 zones, 4 x 4 row-major): K = 4 spatial 2 x 2 blocks (spec section 14, T9);
     set T2_GROUPS=demand for origin-demand quartiles instead."""
     import numpy as np
@@ -65,17 +70,25 @@ def build(a):
     if t3:   # round 8: T3 main experiment, always sd_v2e_w025 and a warm start from the static reference of the cell (tools/t3_static.py)
         name = "{}_{}_{}_{}_seed{}".format(PFX, a.setting, market, a.policy, a.seed)
     preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
-    if t3 and R10 and market != "M0":
+    if t3 and (R10 and market != "M0" or a.setting in NYC):
         preset_name, preset_file = "sd_v2e_w025_bdB", WORK / "RL_pricing_modified" / "configs" / "driver_model_v2e_w025_bdB.json"
-    if t3 and market == "M0":   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
+    if t3 and market == "M0" and a.setting not in NYC:   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
         preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
             "--action_mode", "share", "--passenger_model", market if t3 else a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
-            "--loss_aversion", "1.0", "--share_period", "30", "--val_every", "5", "--keep_checkpoints", "2", "--batch_size", "32", "--device", os.environ.get("T2_DEVICE", "cpu"),
+            "--loss_aversion", "1.0", "--share_period", "30", "--val_every", os.environ.get("T2_VAL_EVERY", "5"), "--keep_checkpoints", "2", "--batch_size", "32", "--device", os.environ.get("T2_DEVICE", "cpu"),
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
-            "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
+            "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", NYC[a.setting]["key"] if a.setting in NYC else a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
     if t3 and R10:
         args += ["--driver_decision_timing", "before_dispatch"]
+    if a.setting in NYC:
+        # whole 2880-minute horizon scoring (as the static references), 10 CRN test days; full checkpoints (they hold the replay) every 10 epochs; validation every 20 epochs (T2_VAL_EVERY overrides)
+        args += ["--eval_full_horizon", "--crn_days", "10", "--checkpoint_every", os.environ.get("T2_CKPT_EVERY", "10")]
+        args[args.index("--val_every") + 1] = os.environ.get("T2_VAL_EVERY", "20")
+        if os.environ.get("T2_REPLAY_EPOCHS"):
+            args += ["--replay_epochs", os.environ["T2_REPLAY_EPOCHS"]]
+    if os.environ.get("T2_VAL_DAYS"):   # round 11: N validation days for checkpoint selection (default 3 = unchanged)
+        args += ["--validation_days", os.environ["T2_VAL_DAYS"]]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
     if a.policy in ("P2S", "P1.5S", "P2KS") + T2B:
@@ -93,7 +106,7 @@ def build(a):
     if a.start == "warm":
         if t3:
             cls = "P0" if share_policy == "P0" else ("P1" if share_policy == "P1" else "b")
-            sfile = WORK / "artifacts" / "v2_runs" / (os.environ.get("T2_R10_START", "r10/static_B") if R10 else "t3_static") / "{}_{}_start_{}.json".format(a.setting, market, cls)
+            sfile = WORK / "artifacts" / "v2_runs" / (os.environ.get("T2_R10_START", "r10/static_B") if R10 else "t3_static") / "{}_start_{}.json".format(NYC[a.setting]["cell"] if a.setting in NYC else "{}_{}".format(a.setting, market), cls)
             args += ["--residual_start", str(sfile), "--residual_zero_init"]
             if share_policy == "P1":
                 args += ["--kappa_init", str(json.loads(sfile.read_text())["s_star"])]

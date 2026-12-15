@@ -1,0 +1,14 @@
+#!/bin/bash
+#JSUB -J cpu_t11_static_sb30
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t11_static_sb30.%J.out
+#JSUB -e cpu_t11_static_sb30.%J.err
+# Static search protocol v2 on nyc30_sb (cell sb30_M2): about 95 core-h, about 2 h on 60 cores.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2_nyc
+python platform/check_env.py || true
+free -g | head -2
+python tools/r10_proto.py --nyc sb30 --out ../artifacts/v2_runs/r10/proto2_nyc --cache ../artifacts/v2_runs/r10/proto2_nyc/sb30_cache.json --workers 60

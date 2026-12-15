@@ -12,6 +12,21 @@ Full text: vault note `RL文档数据库/30-实验/静态搜索协议.md`; imple
 - Every fine-grid constant point is also evaluated on the 20 test days (`<cell>_constgrid.json`) for the allocation robustness check.
 - Cost: about 22 min per grid cell on 14 local processes (S0xM0).  NYC jobs (2880-minute days) scale with the number of simulated days: plan the job split from the timing results, not from this figure.
 
+## 0b. Round 11 plan (2026-12-15) — full text: `platform/plans/R11_PLAN.md`; nothing submitted
+
+Generator: `python platform/make_plans_r11.py` (manifests `manifests/t11_*.txt`, scripts `jsub/{cpu,gpu}_t11_*.jsub`, gate plan `plans/t11_gate.json`).  Only plans the user confirmed go to the FIRST_RUN session.
+
+| Batch | Jobs | Queue | Content | Wall | Cost |
+|---|---|---|---|---|---|
+| A static | `cpu_t11_static_{sb242,sb30,orig}` | common, 60 cores | protocol v2 on NYC (sb242 / sb30 full; original = price only) | 7.5 / 2 / 1 h | about 26 yuan |
+| B grid | `cpu_t11_grid_00..10` | common, 60 cores, 12 x 5 threads | 130 runs (S1xM2 25 + T3-rest 105), 8 validation days | about 1 h per job, about 2 h in all | about 26 yuan |
+| C gates | `gpu_t11_gate_{o242,sb}` | gpu_old | 12 epochs: steady-state time, RSS, checkpoint size | 4.5 / 1.8 h | about 5 yuan |
+| D T9 | `gpu_t11_t9_n242_s1..3`, `gpu_t11_t9_n30` | gpu_old, 1 card each | P1.5S / P2S / P2KS on nyc242_sb (3 seeds), nyc30_sb (4 seeds) | about 37 h | about 119 yuan |
+| E T8 | `gpu_t11_t8_s1..3` | gpu_old, 1 card each | NYC-242 original, price only, 3 seeds | about 39 h | about 94 yuan |
+
+Code switches added in round 11 (all defaults unchanged): `--validation_days N` (env `T2_VAL_DAYS`), `--checkpoint_every N` (replay-carrying checkpoints only every N epochs), `--replay_epochs K` (env `T2_REPLAY_EPOCHS`), `--eval_full_horizon` / `--crn_days` (NYC scores the first 2880 held-out minutes like the static references; NYC settings `N30`, `N242`, `O242` in `tools/t2_run.py`).
+Tools: `platform/resubmit.py` (open / failed manifest lines -> redo manifest), `platform/retrieval.py` (list of the only files to bring back).
+
 ## 0. Platform facts (Appendix A)
 - Queue `common`: 9 CPU nodes, 64 cores / 256 GB each, RedHat 7.8.  Queue `gpu_old`: 1 node, 4 x RTX 3090 (24 GB), glibc 2.17, **exclusive mode** (one job per card), no MIG.
 - 2 TB free quota on a parallel file system.  Home directories and conda environments are **separate per resource pool** (CPU pool and GPU pool): set up the environment twice.

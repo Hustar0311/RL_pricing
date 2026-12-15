@@ -438,6 +438,13 @@ def get_arguments(argv):
                         help='scenario in the JSON: main, or e.g. Lambda=2.62, theta_d=0.09, theta_d=2.03, theta_d=4.24')
     parser.add_argument('--val_every', type=int, default=0,
                         help='validate on 3 validation days every N epochs (0 = off); selects the checkpoint for --eval_checkpoint best')
+    parser.add_argument('--validation_days', type=int, default=3,
+                        help='number of validation days (seeds 301..300+N, demand days cycle over the held-out validation days) used by --val_every; 3 = original behaviour; N <= 20 never overlaps the test seeds')
+    parser.add_argument('--eval_full_horizon', action='store_true', default=False,
+                        help='validation and --crn_test score each seed on the WHOLE held-out horizon (NYC: 2880 min, as the static references) instead of one 1440-minute day')
+    parser.add_argument('--checkpoint_every', type=int, default=1, help='write a full checkpoint (incl. replay) every N epochs and at the last one; must divide --val_every (NYC: 10)')
+    parser.add_argument('--replay_epochs', type=int, default=10, help='replay capacity in epochs of transitions (default 10 = original)')
+    parser.add_argument('--crn_days', type=int, default=20, help='number of CRN test days for --crn_test (seeds 201..; NYC static references use 10)')
     parser.add_argument('--keep_checkpoints', type=int, default=0,
                         help='keep only the latest N epoch checkpoints (+ the validation-selected one); 0 keeps all')
     parser.add_argument('--eval_checkpoint', choices=['last', 'best'], default='last')
@@ -492,6 +499,12 @@ def get_arguments(argv):
         args.driver_params_used = driver_params.apply_to_args(args)
     except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
+    if args.checkpoint_every < 1 or (args.checkpoint_every > 1 and args.val_every % args.checkpoint_every):
+        parser.error('checkpoint_every must be >= 1 and divide val_every (the validation-selected epoch needs a checkpoint)')
+    if args.replay_epochs < 1:
+        parser.error('replay_epochs must be >= 1')
+    if not 1 <= args.validation_days <= 20:
+        parser.error('validation_days must be in [1, 20]')
     if not 0.0 <= args.driver_dropoff_decision_prob <= 1.0:
         parser.error('driver_dropoff_decision_prob must be in [0, 1]')
     if args.driver_decision_period < 1 or args.income_window < 1:

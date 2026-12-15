@@ -1,0 +1,24 @@
+#!/bin/bash
+#JSUB -J cpu_t11_grid_07
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t11_grid_07.%J.out
+#JSUB -e cpu_t11_grid_07.%J.err
+# Grid batch job 7 of 11: lines 84..95 of t11_grid.txt (12 runs, 1 per packer, 5 threads each, 60 cores).  Warm starts r10/proto2, 8 validation days (seeds 301-308), 20 CRN test days.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export T2_R10_START=r10/proto2 T2_PFX=t11 T2_VAL_DAYS=8 OMP_NUM_THREADS=5 MKL_NUM_THREADS=5
+python platform/check_env.py || true
+pids=()
+for ((k = 84; k < 96; k++)); do
+  python platform/job_packer.py --manifest platform/manifests/t11_grid.txt --start $k --end $((k+1)) --device cpu &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null' TERM
+job_rc=0
+for p in "${pids[@]}"; do
+  wait "$p"; r=$?
+  while [ "$r" -gt 128 ] && kill -0 "$p" 2>/dev/null; do wait "$p"; r=$?; done
+  [ "$r" -gt "$job_rc" ] && job_rc=$r
+done
+exit $job_rc

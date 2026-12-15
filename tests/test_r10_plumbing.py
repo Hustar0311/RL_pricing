@@ -40,3 +40,37 @@ def test_r10_start_dir_env(monkeypatch):
     monkeypatch.setenv("T2_R10_START", "r10/proto2")
     pfx, (name, args) = build(True)
     assert "r10/proto2" in args[args.index("--residual_start") + 1]
+
+
+def test_validation_days_switch(monkeypatch):
+    import evaluation as ev
+    assert ev.validation_seeds(3) == ev.VALIDATION_SEEDS == (301, 302, 303)
+    assert ev.validation_seeds(8) == tuple(range(301, 309)) and not set(ev.validation_seeds(20)) & set(ev.TEST_SEEDS)
+    pfx, (name, args) = build(True)
+    assert "--validation_days" not in args                      # off by default: argument list unchanged
+    monkeypatch.setenv("T2_VAL_DAYS", "8")
+    pfx, (name, args) = build(True)
+    assert args[args.index("--validation_days") + 1] == "8"
+
+
+def test_nyc_settings_build(monkeypatch):
+    import importlib, sys
+    from types import SimpleNamespace
+    monkeypatch.setenv("T2_R10", "1"); monkeypatch.setenv("T2_PFX", "t11"); monkeypatch.setenv("T2_R10_START", "r10/proto2_nyc")
+    sys.path.insert(0, "tools")
+    import t2_run
+    importlib.reload(t2_run)
+    for st, mk, pol, key, cell in (("N30", "M2", "P2KS", "nyc30_sb", "sb30_M2"), ("N242", "M2", "P1.5S", "nyc242_sb", "sb_M2"), ("O242", "M0", "P0", "nyc242", "orig_M0")):
+        name, args = t2_run.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=1, epochs=100, passenger_model="M2", w=0.25, t3=True, market=mk))
+        assert name == "t11_%s_%s_%s_seed1" % (st, mk, pol)
+        assert args[args.index("--driver_preset_scenario") + 1] == key and args[args.index("--driver_preset") + 1] == "sd_v2e_w025_bdB"
+        assert "--eval_full_horizon" in args and args[args.index("--crn_days") + 1] == "10"
+        assert args[args.index("--residual_start") + 1].endswith("r10/proto2_nyc/%s_start_%s.json" % (cell, "P0" if pol == "P0" else "b")), args[args.index("--residual_start") + 1]
+    importlib.reload(t2_run)
+
+
+def test_checkpoint_every_and_replay_flags():
+    import subprocess, sys
+    base = [sys.executable, "main.py", "--help"]
+    out = subprocess.run(base, capture_output=True, text=True).stdout
+    assert "--checkpoint_every" in out and "--replay_epochs" in out and "--eval_full_horizon" in out and "--crn_days" in out

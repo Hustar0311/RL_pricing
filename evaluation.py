@@ -272,6 +272,11 @@ def run_policy(scenario, policy, seed, config_kw=None, minutes=None, **kw):
 
 # --------------------------------------------------------------------------- validation / test days
 VALIDATION_SEEDS = (301, 302, 303)          # 3 validation days: used for checkpoint selection
+def validation_seeds(n=3):
+    """n validation days: seeds 301..300+n (never overlapping the test seeds 201-220); n = 3 is the original VALIDATION_SEEDS."""
+    return tuple(range(301, 301 + int(n)))
+
+
 TEST_SEEDS = tuple(range(201, 221))         # 20 CRN test days: never used for any selection
 DAY = 1440
 
@@ -287,7 +292,10 @@ def day_plan(total_minutes):
     return val, test
 
 
-def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, seeds, days):
+NYC_EVAL_MINUTES = 2880
+
+
+def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, seeds, days, full_horizon=False):
     """Score a (frozen) controller on CRN days: mean platform profit per day plus full summaries."""
     scores = []
     for i, seed in enumerate(seeds):
@@ -300,7 +308,7 @@ def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, see
         try:
             policy = FrozenRLPolicy(controller, args.frequency, args.od_permutation)
             warm = np.asarray(train_rates[-1440:]) if len(train_rates) >= 1440 else None
-            rates = np.asarray(test_rates[d * DAY:(d + 1) * DAY])
+            rates = np.asarray(test_rates[:NYC_EVAL_MINUTES]) if full_horizon else np.asarray(test_rates[d * DAY:(d + 1) * DAY])   # NYC: the first 2880 held-out minutes, exactly the horizon of the static references (tools/t3_nyc_static.py SR.MINUTES)
             records = simulate(env, policy, rates, seed, make_matcher(tt), warmup_rates=warm)
         finally:
             controller.held_share = saved_held

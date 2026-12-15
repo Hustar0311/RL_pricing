@@ -124,8 +124,9 @@ def check_line(root, ln, reg=None, epochs=100):
             pr = c.get("profits", [])
             if int(c.get("epoch", -1)) != best:
                 P.append("CRN file epoch %s != best %d" % (c.get("epoch"), best))
-            if len(pr) != 20 or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in pr):
-                P.append("CRN file has %d profits (need 20 finite)" % len(pr))
+            need = 10 if ln[1] in ("N30", "N242", "O242") else 20   # NYC static references use 10 test days
+            if len(pr) != need or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in pr):
+                P.append("CRN file has %d profits (need %d finite)" % (len(pr), need))
         except (OSError, ValueError):
             P.append("CRN test file missing or unreadable: %s" % crn.name)
         if not (models / "policy_best.pt").exists():

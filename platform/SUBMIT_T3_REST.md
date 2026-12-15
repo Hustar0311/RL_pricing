@@ -1,3 +1,5 @@
+# SUPERSEDED by platform/plans/R11_PLAN.md (round 11: 130 runs incl. S1 x M2, 60 cores x 12 packers, scripts cpu_t11_grid_00..10).  Kept for history.
+
 # T3 rest (S0 x M0/M1/M2, S1 x M0/M1; 105 runs): submit plan — nothing submitted
 
 Prerequisites (do not submit before all of them):

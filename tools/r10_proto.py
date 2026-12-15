@@ -19,32 +19,60 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import signal_lib as L, static_reference as SR, r10_static as R  # noqa
 
 D = [tuple(range(101, 109)), tuple(range(111, 119)), tuple(range(121, 129))]
+TINY = bool(__import__("os").environ.get("R10_PROTO_TINY"))   # plumbing test only: 1 search day per set, tiny grids, 1 ES generation (never for results)
+if TINY:
+    D = [(101,), (111,), (121,)]
 POOLED = D[0] + D[1] + D[2]
 TEST = SR.EVAL_SEEDS
 P_LO, P_HI, S_LO, S_HI = 1 / 3, 3.0, 0.05, 1.2
 
 
+CACHE = {"path": None, "d": {}}
+
+
+def rmap(pool, tasks):
+    """pool.map(R.day, tasks) with an optional on-disk cache (NYC cells: a restart of a 6-hour job continues; key = policy + day seed)."""
+    if CACHE["path"] is None:
+        return pool.map(R.day, tasks, chunksize=1)
+    key = lambda t: "%s|%s|%d|%d" % (",".join("%.5f" % x for x in np.atleast_1d(t[0])), ",".join("%.5f" % x for x in np.atleast_1d(t[1])), t[2], t[3])
+    miss = [t for t in tasks if key(t) not in CACHE["d"]]
+    if miss:
+        for t, r in zip(miss, pool.map(R.day, miss, chunksize=1)):
+            CACHE["d"][key(t)] = r
+        if time.time() - CACHE.get("t", 0) > 120:
+            flush_cache()
+    return [CACHE["d"][key(t)] for t in tasks]
+
+
+def flush_cache():
+    if CACHE["path"] is not None:
+        CACHE["path"].write_text(json.dumps(CACHE["d"])); CACHE["t"] = time.time()
+
+
 def profits(pool, cands, days, periods):
     """cands: list of (price, share) -> (n_cand, n_days) profit array (every task = one simulated day)."""
     tasks = [((np.asarray(p, float) if periods > 1 else float(np.ravel(p)[0])), (np.asarray(s, float) if periods > 1 else float(np.ravel(s)[0])), periods, d) for p, s in cands for d in days]
-    out = pool.map(R.day, tasks, chunksize=1)
+    out = rmap(pool, tasks)
     return np.array([o["profit"] for o in out]).reshape(len(cands), len(days)), out
 
 
 def const_search(pool, t0, tag):
     pg = np.round(np.arange(0.9, 3.0 + 1e-9, 0.1), 4); sg = np.round(np.arange(0.05, 0.80 + 1e-9, 0.05), 4)
+    if TINY:
+        pg, sg = np.array([1.1, 1.2]), np.array([0.05, 0.1])
     cands = [(p, s) for p in pg for s in sg]
     pr, _ = profits(pool, cands, D[0], 1)
     m = pr.mean(1).reshape(len(pg), len(sg)); i, j = np.unravel_index(int(np.argmax(m)), m.shape)
     p0, s0 = float(pg[i]), float(sg[j])
     boundary = dict(p_lo=bool(i == 0), p_hi=bool(i == len(pg) - 1), s_lo=bool(j == 0), s_hi=bool(j == len(sg) - 1))
     print(tag, "coarse", p0, s0, boundary, round((time.time() - t0) / 60), "min", flush=True)
-    pf = np.unique(np.round(np.clip(np.arange(p0 - 0.1, p0 + 0.1 + 1e-9, 0.025), P_LO, P_HI), 5))
-    sf = np.unique(np.round(np.clip(np.arange(s0 - 0.05, s0 + 0.05 + 1e-9, 0.025), S_LO, S_HI), 5))
+    w_p, w_s = (0.025, 0.025) if TINY else (0.1, 0.05)
+    pf = np.unique(np.round(np.clip(np.arange(p0 - w_p, p0 + w_p + 1e-9, 0.025), P_LO, P_HI), 5))
+    sf = np.unique(np.round(np.clip(np.arange(s0 - w_s, s0 + w_s + 1e-9, 0.025), S_LO, S_HI), 5))
     grid = [(float(p), float(s)) for p in pf for s in sf]
     prf, _ = profits(pool, grid, POOLED, 1)                       # (n_grid, 24)
     tasks = [(p, s, 1, d) for p, s in grid for d in TEST]
-    test = pool.map(R.day, tasks, chunksize=1)
+    test = rmap(pool, tasks)
     return dict(coarse=(p0, s0), boundary=boundary, grid=grid, search=prf, test=test, coarse_profit=m.tolist(), pg=pg.tolist(), sg=sg.tolist())
 
 
@@ -101,14 +129,39 @@ def search_price4(pool, p_const, days):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--setting", required=True); ap.add_argument("--market", required=True, choices=["M0", "M1", "M2"])
+    ap.add_argument("--setting"); ap.add_argument("--market", choices=["M0", "M1", "M2"])
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
+    ap.add_argument("--nyc", choices=["sb30", "sb", "orig30", "orig"], help="NYC scenario (2880-minute days, 10 test days 201-210, before_dispatch preset); orig*: only the P0 references (price at s = 0.75)")
+    ap.add_argument("--cache", help="json cache of day results (restart continues)")
     ap.add_argument("--preset_file", default=R.PRESET_B); ap.add_argument("--out", required=True); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=14)
     a = ap.parse_args(); t0 = time.time()
-    kw = R.kw_of(a.setting, a.market, a.kmean, a.kdelta, a.q, a.preset_file); folder = str(L.SETTINGS[a.setting]["folder"])
+    if not a.nyc and not (a.setting and a.market):
+        ap.error("--setting and --market are required unless --nyc is given")
+    global TEST
+    if a.nyc:
+        import t3_nyc_static as N
+        N.SUFFIX = "_bd"; SR.MINUTES = 2880; TEST = tuple(range(201, 211)); kw = N.build_kw(a.nyc); folder = str(N.CFG[a.nyc]["folder"]); a.setting, a.market = a.nyc, ("M0" if a.nyc.startswith("orig") else "M2")
+        a.tag = a.tag or ""
+        if TINY:
+            TEST = TEST[:2]
+    else:
+        kw = R.kw_of(a.setting, a.market, a.kmean, a.kdelta, a.q, a.preset_file); folder = str(L.SETTINGS[a.setting]["folder"])
+    if a.cache:
+        CACHE["path"] = Path(a.cache)
+        CACHE["d"] = json.loads(CACHE["path"].read_text()) if CACHE["path"].exists() else {}
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True); cell = "{}_{}{}".format(a.setting, a.market, a.tag)
     res = dict(cell=cell, config=kw, q=a.q, timing="before_dispatch", protocol="v2", search_days=[list(x) for x in D], test_days=[TEST[0], TEST[-1]])
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
+        if a.nyc in ("orig30", "orig"):   # original NYC scenarios: P0 references only
+            pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
+            pf = np.unique(np.round(np.clip(np.arange(pb - 0.1, pb + 0.1 + 1e-9, 0.025), P_LO, P_HI), 5)); v1 = profits(pool, [(p, 0.75) for p in pf], D[0], 1)[0].mean(1); p_const = float(pf[int(np.argmax(v1))])
+            p4, v4 = search_price4(pool, p_const, D[0])
+            dsc = lambda price, share, per: dict(price=np.atleast_1d(price).tolist(), share=np.atleast_1d(share).tolist(), days=(lambda rr: {k: [x[k] for x in rr] for k in rr[0]})(rmap(pool, [(np.asarray(price, float) if per > 1 else float(np.ravel(price)[0]), np.asarray(share, float) if per > 1 else float(np.ravel(share)[0]), per, d) for d in TEST])))
+            res["P0_const"] = dsc(p_const, 0.75, 1); res["P0_price4"] = dsc(p4, [0.75] * 4, 4); res["P0_choice"] = "price4" if v4 > float(v1.max()) else "const"
+            flush_cache(); res["elapsed_min"] = (time.time() - t0) / 60
+            (out / (cell + ".json")).write_text(json.dumps(res, indent=1))
+            (out / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if res["P0_choice"] == "price4" else dict(p_star=p_const, s_star=0.75)))
+            print("done", cell, "P0", res["P0_choice"], p_const, np.round(p4, 3), round(res["elapsed_min"]), "min", flush=True); return
         cs = const_search(pool, t0, cell)
         n = len(cs["grid"]); sp = cs["search"]                              # (n, 24)
         cand_c = []
@@ -128,21 +181,21 @@ def main():
         # (b): 3 search seeds
         cand_b = []
         for j in range(3):
-            x, v = search_b(pool, p1, s1, D[j], seed=j)
+            x, v = search_b(pool, p1, s1, D[j], seed=j, **(dict(generations=1, pop=4) if TINY else {}))
             pooled = float(profits(pool, [(x[:4], x[4:])], POOLED, 4)[0].mean())
             cand_b.append(dict(seed=j, price=x[:4].tolist(), share=x[4:].tolist(), search_profit_own=v, search_profit_pooled=pooled))
             print(cell, "b seed", j, x.round(3), "own", round(v), "pooled", round(pooled), round((time.time() - t0) / 60), "min", flush=True)
         sel_b = max(cand_b, key=lambda c: c["search_profit_pooled"]); res["b_search"] = cand_b; res["b_search_selected_seed"] = sel_b["seed"]
         tb = {}
         for c in cand_b:
-            r = pool.map(R.day, [(np.array(c["price"]), np.array(c["share"]), 4, d) for d in TEST], chunksize=1); tb[c["seed"]] = r
+            r = rmap(pool, [(np.array(c["price"]), np.array(c["share"]), 4, d) for d in TEST]); tb[c["seed"]] = r
             c["test_profit"] = float(np.mean([x["profit"] for x in r])); c["days"] = {k: [x[k] for x in r] for k in r[0]}
         res["b"] = dict(price=sel_b["price"], share=sel_b["share"], days={k: [x[k] for x in tb[sel_b["seed"]]] for k in tb[sel_b["seed"]][0]})
         # P0 references and the (p = 1, s = 0.75) reference
-        pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
+        pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
         pf = np.unique(np.round(np.clip(np.arange(pb - 0.1, pb + 0.1 + 1e-9, 0.025), P_LO, P_HI), 5)); v1 = profits(pool, [(p, 0.75) for p in pf], D[0], 1)[0].mean(1); p_const = float(pf[int(np.argmax(v1))]); v_const = float(v1.max())
         p4, v4 = search_price4(pool, p_const, D[0]); p0_choice = "price4" if v4 > v_const else "const"
-        desc = lambda price, share, per: dict(price=np.atleast_1d(price).tolist(), share=np.atleast_1d(share).tolist(), days=(lambda rr: {k: [x[k] for x in rr] for k in rr[0]})(pool.map(R.day, [(np.asarray(price, float) if per > 1 else float(np.ravel(price)[0]), np.asarray(share, float) if per > 1 else float(np.ravel(share)[0]), per, d) for d in TEST], chunksize=1)))
+        desc = lambda price, share, per: dict(price=np.atleast_1d(price).tolist(), share=np.atleast_1d(share).tolist(), days=(lambda rr: {k: [x[k] for x in rr] for k in rr[0]})(rmap(pool, [(np.asarray(price, float) if per > 1 else float(np.ravel(price)[0]), np.asarray(share, float) if per > 1 else float(np.ravel(share)[0]), per, d) for d in TEST])))
         res["P0_const"] = desc(p_const, 0.75, 1); res["P0_price4"] = desc(p4, [0.75] * 4, 4); res["P0_choice"] = p0_choice
         res["ref_p1_s075"] = desc(1.0, 0.75, 1)
     for k in ("profit", "orders", "driver_income", "driver_hourly", "mean_active", "consumer_surplus"):
@@ -152,7 +205,7 @@ def main():
     res["b_gain_pct"] = [float(100 * rel.mean()), float(100 * 1.96 * rel.std(ddof=1) / np.sqrt(len(rel)))]
     res["b_gain_range_pct"] = [float(100 * (min(c["test_profit"] for c in cand_b) / pc_ - 1)), float(100 * (max(c["test_profit"] for c in cand_b) / pc_ - 1))]
     res["const_range_test_profit"] = [min(c["test_profit"] for c in cand_c), max(c["test_profit"] for c in cand_c)]
-    res["elapsed_min"] = (time.time() - t0) / 60
+    flush_cache(); res["elapsed_min"] = (time.time() - t0) / 60
     (out / (cell + ".json")).write_text(json.dumps(res, indent=1))
     (out / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if p0_choice == "price4" else dict(p_star=p_const, s_star=0.75)))
     (out / (cell + "_start_P1.json")).write_text(json.dumps(dict(p_star=p1, s_star=s1)))
