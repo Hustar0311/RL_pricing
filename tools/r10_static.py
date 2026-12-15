@@ -37,7 +37,7 @@ def day(a):
     act = np.array([r["active"] for r in rec], float); srv = np.array([r["served"] for r in rec], float); ent = np.array([r["entered"] for r in rec], float)
     pay = np.array([r["driver_pay"] for r in rec], float)
     per = lambda x, f=np.mean: [float(f(x[idx == k])) for k in range(4)]
-    return dict(profit=s["profit"], orders=s["orders"], driver_income=s["driver_income"], driver_hourly=s["driver_hourly"], mean_active=s["mean_active"], revenue=s["revenue"],
+    return dict(profit=s["profit"], orders=s["orders"], driver_income=s["driver_income"], driver_hourly=s["driver_hourly"], mean_active=s["mean_active"], revenue=s["revenue"], consumer_surplus=s["consumer_surplus"],
                 switches=s["switches_per_vehicle_day"], active_period=per(act), served_period=per(srv, np.sum), entered_period=per(ent, np.sum), income_period=per(pay, np.sum),
                 price_period=per(np.array([r["price_mean"] for r in rec], float)), share_period=per(np.array([r["share_mean"] for r in rec], float)))
 
@@ -91,7 +91,7 @@ def main():
             r_["test_profit"] = float(np.mean(describe(pool, c_[1][:4], c_[1][4:], 4)["days"]["profit"])) if c_[0] != best[0] else float(np.mean(res["b"]["days"]["profit"]))
         res["ref_p1_s075"] = describe(pool, 1.0, 0.75, 1)
         res["P0_const"] = describe(pool, p_const, 0.75, 1); res["P0_price4"] = describe(pool, p4, [0.75] * 4, 4); res["P0_choice"] = p0_choice
-    for k in ("profit", "orders", "driver_income", "driver_hourly", "mean_active"):
+    for k in ("profit", "orders", "driver_income", "driver_hourly", "mean_active", "consumer_surplus"):
         res["b_minus_const_" + k] = paired(res["const"]["days"][k], res["b"]["days"][k])
     pc, pb = np.mean(res["const"]["days"]["profit"]), np.mean(res["b"]["days"]["profit"])
     rel = (np.array(res["b"]["days"]["profit"]) / pc - np.array(res["const"]["days"]["profit"]) / pc)
