@@ -24,7 +24,8 @@ except Exception as e:  # noqa
 print("nvidia-smi:", sh("nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader"))
 print("cpu:", sh("lscpu | grep 'Model name'"), "| cores", os.cpu_count(), "| mem", sh("free -g | sed -n 2p"))
 print("%-70s %7s %12s %12s %12s %12s" % ("run (results folder)", "epochs", "mean_epoch_s", "max_epoch_s", "cuda_peak_MB", "rss_peak_MB"))
-logs = sorted(glob.glob(os.path.join(root, "RL_pricing_modified", "results", "**", "train_log_*.csv"), recursive=True))
+# os.walk, not glob: scenario folders are named like ".._scenarios_x", which glob's ** and * skip as hidden
+logs = sorted(os.path.join(dp, f) for dp, _, fn in os.walk(os.path.join(root, "RL_pricing_modified", "results")) for f in fn if f.startswith("train_log_") and f.endswith(".csv"))
 runs = {}
 for f in logs:
     d = os.path.dirname(f)
