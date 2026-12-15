@@ -78,6 +78,27 @@
     "--share_groups",
     "../scenarios/nyc242_sb/groups_k4.npy"
    ]
+  },
+  {
+   "name": "timing_nyc30_sb_p2k",
+   "args": [
+    "--n_epochs",
+    "2",
+    "--seed",
+    "5",
+    "--passenger_model",
+    "M2",
+    "-d",
+    "../scenarios/nyc30_sb/",
+    "--driver_preset_scenario",
+    "nyc30_sb",
+    "--share_policy",
+    "P2",
+    "-n",
+    "timing_nyc30_sb_p2k",
+    "--share_groups",
+    "../scenarios/nyc30_sb/groups_k4.npy"
+   ]
   }
  ]
 }
