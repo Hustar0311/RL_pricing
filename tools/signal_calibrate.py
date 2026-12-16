@@ -56,7 +56,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--settings", nargs="+", required=True)
     ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--timing", choices=["legacy", "before_dispatch"], default="legacy", help="round 11: calibrate c under this driver decision order (the V0 threshold rule, target = its own 'available' count)")
+    ap.add_argument("--c_only", action="store_true", help="skip the kappa calibration (kappa stays at its target-B value)")
+    ap.add_argument("--out", help="write the parameters here instead of signal_params.json")
     a = ap.parse_args()
+    if a.out: L.PARAMS_JSON = Path(a.out)
+    if a.timing != "legacy":
+        _bk = L.build_kw
+        L.build_kw = lambda *x, **k: dict(_bk(*x, **k), driver_decision_timing=a.timing)
     L.OUT_DIAG.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(a.workers) as ex:
         for setting in a.settings:
@@ -70,6 +77,11 @@ def main():
             # active decreases with c: start at the guess and a 30% step
             lc, act, hist_c = secant(f_c, float(np.log(c0)), float(np.log(c0 * 1.3)), target, -8, 8, maxit=9)
             c = float(np.exp(lc))
+
+            if a.c_only:
+                entry = dict(target_active=target, omega_available_v0=omega_av, c=c, v0_online_active=act, timing=a.timing, hist_c=[[float(np.exp(x)), y] for x, y in hist_c])
+                params = L.load_params(); params[setting] = entry; L.PARAMS_JSON.write_text(json.dumps(params, indent=1))
+                print(setting, "c", round(c, 5), "target", round(target, 3), "active", round(act, 3), flush=True); continue
 
             def f_k(k):
                 return measure(ex, setting, L.build_kw(setting, "sd", "online", c, kmean=k))[0]

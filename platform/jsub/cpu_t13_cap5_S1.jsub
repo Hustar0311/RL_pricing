@@ -1,0 +1,17 @@
+#!/bin/bash
+#JSUB -J cpu_t13_cap5_S1
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t13_cap5_S1.%J.out
+#JSUB -e cpu_t13_cap5_S1.%J.err
+# Price cap 5.0 (protocol v2 otherwise; baseline cap-3.0 solution is a candidate): S1 x {M0, T3c, M3, M2}, 15 workers per cell.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python tools/r10_proto.py --setting S1 --market M0 --out ../artifacts/v2_runs/r10/proto2 --workers 15 --tag _pmax5 --baseline_start S1_M0 --pmax 5 > $RLP_ROOT/logs/S1_M0_pmax5.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market T3c --out ../artifacts/v2_runs/r10/proto2 --workers 15 --tag _pmax5 --baseline_start S1_T3c --pmax 5 > $RLP_ROOT/logs/S1_T3c_pmax5.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market M3 --out ../artifacts/v2_runs/r10/proto2 --workers 15 --tag _pmax5 --baseline_start S1_M3 --pmax 5 > $RLP_ROOT/logs/S1_M3_pmax5.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 --tag _pmax5 --baseline_start S1_M2 --pmax 5 > $RLP_ROOT/logs/S1_M2_pmax5.log 2>&1 &
+wait

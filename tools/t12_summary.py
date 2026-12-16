@@ -124,7 +124,7 @@ def main():
             pv = refs[(st, mk)]["pv"]; c = pv["const"]
             md.append("| %s | %s | %.0f | (%.3f, %.3f) | %.0f | %.0f | %.1f | %.1f | %.0f |" % (st, mk, refs[(st, mk)]["P0"], np.ravel(c["price"])[0], np.ravel(c["share"])[0], refs[(st, mk)]["const"], refs[(st, mk)]["b"], np.mean(c["days"]["driver_hourly"]), np.mean(c["days"]["mean_active"]), np.mean(c["days"]["consumer_surplus"])))
     # 3. T4
-    md += ["", "### 3. T4：供给弹性（S1 → S2 → S3，M2，目标 B κ̄，静态协议 v2）", "", "S1 θ_d = 1.0（κ̄ 1.6032）、S2 θ_d = 0.3（κ̄ 3.6148）、S3 θ_d = 0.1（κ̄ 10.8133）；θ_d 越小，司机对收入信号越不敏感（供给弹性越低）。", "",
+    md += ["", "### 3. T4：供给弹性（S1 → S2 → S3，M2，目标 B κ̄，静态协议 v2）", "", "S1 θ_d = 1.0（κ̄ 1.6032）、S2 θ_d = 0.3（κ̄ 3.6148）、S3 θ_d = 0.1（κ̄ 10.8133）；σ(V/θ_d+κ) 里 θ_d 越小司机对收入越敏感，所以 S1 → S3 是供给弹性升高（ε^SD 0.26 / 0.46 / 0.65）。", "",
            "| 设定 | 常数 p* | 常数 s* | 常数利润 | (b) 利润 | (b) 增益 vs 常数（配对 95% CI） | P0 利润 | 司机时薪（常数） | 在线车数 | 乘客剩余 | (b) 分成四时段 |", "|---|---|---|---|---|---|---|---|---|---|---|"]
     for st in ("S1", "S2", "S3"):
         pv = cellp(st, "M2"); c, b = pv["const"], pv["b"]; p0 = pv["P0_price4" if pv["P0_choice"] == "price4" else "P0_const"]

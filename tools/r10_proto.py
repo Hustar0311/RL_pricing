@@ -56,8 +56,8 @@ def profits(pool, cands, days, periods):
     return np.array([o["profit"] for o in out]).reshape(len(cands), len(days)), out
 
 
-def const_search(pool, t0, tag):
-    pg = np.round(np.arange(0.9, 3.0 + 1e-9, 0.1), 4); sg = np.round(np.arange(0.05, 0.80 + 1e-9, 0.05), 4)
+def const_search(pool, t0, tag, extra=None):
+    pg = np.round(np.arange(0.9, P_HI + 1e-9, 0.1), 4); sg = np.round(np.arange(0.05, 0.80 + 1e-9, 0.05), 4)
     if TINY:
         pg, sg = np.array([1.1, 1.2]), np.array([0.05, 0.1])
     cands = [(p, s) for p in pg for s in sg]
@@ -70,6 +70,8 @@ def const_search(pool, t0, tag):
     pf = np.unique(np.round(np.clip(np.arange(p0 - w_p, p0 + w_p + 1e-9, 0.025), P_LO, P_HI), 5))
     sf = np.unique(np.round(np.clip(np.arange(s0 - w_s, s0 + w_s + 1e-9, 0.025), S_LO, S_HI), 5))
     grid = [(float(p), float(s)) for p in pf for s in sf]
+    if extra is not None and not any(abs(g[0] - extra[0]) < 1e-9 and abs(g[1] - extra[1]) < 1e-9 for g in grid):
+        grid.append((float(extra[0]), float(extra[1])))   # round 11: the baseline solution is always a candidate
     prf, _ = profits(pool, grid, POOLED, 1)                       # (n_grid, 24)
     tasks = [(p, s, 1, d) for p, s in grid for d in TEST]
     test = rmap(pool, tasks)
@@ -133,12 +135,17 @@ def main():
     ap.add_argument("--override", action="append", default=[], metavar="KEY=VALUE", help="round 11 (T7 disclosure): change one simulator configuration key of the cell, e.g. driver_earnings_signal=online; use with --tag")
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
     ap.add_argument("--nyc", choices=["sb30", "sb", "orig30", "orig"], help="NYC scenario (2880-minute days, 10 test days 201-210, before_dispatch preset); orig*: only the P0 references (price at s = 0.75)")
+    ap.add_argument("--pmax", type=float, default=3.0, help="round 11: price upper bound (default 3.0 = protocol v2; grids extend to it); use with --tag")
+    ap.add_argument("--baseline_start", help="round 11: cell name whose _start_P1 / _start_b files in --out are added to the candidate sets (the re-solve cannot be worse than that solution on the search days)")
     ap.add_argument("--cache", help="json cache of day results (restart continues)")
     ap.add_argument("--preset_file", default=R.PRESET_B); ap.add_argument("--out", required=True); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=14)
     a = ap.parse_args(); t0 = time.time()
     if not a.nyc and not (a.setting and a.market):
         ap.error("--setting and --market are required unless --nyc is given")
-    global TEST
+    global TEST, P_HI, LO, HI
+    if a.pmax != 3.0:
+        if not a.tag: ap.error("--pmax needs --tag")
+        P_HI = a.pmax; HI = np.r_[np.full(4, P_HI), np.full(4, S_HI)]
     if a.nyc:
         import t3_nyc_static as N
         N.SUFFIX = "_bd"; SR.MINUTES = 2880; TEST = tuple(range(201, 211)); kw = N.build_kw(a.nyc); folder = str(N.CFG[a.nyc]["folder"]); a.setting, a.market = a.nyc, ("M0" if a.nyc.startswith("orig") else "M2")
@@ -161,7 +168,7 @@ def main():
     res = dict(cell=cell, config=kw, q=a.q, timing="before_dispatch", protocol="v2", search_days=[list(x) for x in D], test_days=[TEST[0], TEST[-1]])
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         if a.nyc in ("orig30", "orig"):   # original NYC scenarios: P0 references only
-            pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
+            pc = np.round(np.arange(0.4, P_HI + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
             pf = np.unique(np.round(np.clip(np.arange(pb - 0.1, pb + 0.1 + 1e-9, 0.025), P_LO, P_HI), 5)); v1 = profits(pool, [(p, 0.75) for p in pf], D[0], 1)[0].mean(1); p_const = float(pf[int(np.argmax(v1))])
             p4, v4 = search_price4(pool, p_const, D[0])
             dsc = lambda price, share, per: dict(price=np.atleast_1d(price).tolist(), share=np.atleast_1d(share).tolist(), days=(lambda rr: {k: [x[k] for x in rr] for k in rr[0]})(rmap(pool, [(np.asarray(price, float) if per > 1 else float(np.ravel(price)[0]), np.asarray(share, float) if per > 1 else float(np.ravel(share)[0]), per, d) for d in TEST])))
@@ -170,7 +177,12 @@ def main():
             (out / (cell + ".json")).write_text(json.dumps(res, indent=1))
             (out / (cell + "_start_P0.json")).write_text(json.dumps(dict(periods=4, p_star=[float(x) for x in p4], s_star=[0.75] * 4) if res["P0_choice"] == "price4" else dict(p_star=p_const, s_star=0.75)))
             print("done", cell, "P0", res["P0_choice"], p_const, np.round(p4, 3), round(res["elapsed_min"]), "min", flush=True); return
-        cs = const_search(pool, t0, cell)
+        base_c = base_b = None
+        if a.baseline_start:
+            bp = json.loads((Path(a.out) / (a.baseline_start + "_start_P1.json")).read_text()); bb = json.loads((Path(a.out) / (a.baseline_start + "_start_b.json")).read_text())
+            base_c = (float(bp["p_star"]), float(bp["s_star"])); base_b = np.r_[np.asarray(bb["p_star"], float), np.asarray(bb["s_star"], float)]
+            res["baseline_start"] = dict(cell=a.baseline_start, const=list(base_c), b=base_b.tolist())
+        cs = const_search(pool, t0, cell, base_c)
         n = len(cs["grid"]); sp = cs["search"]                              # (n, 24)
         cand_c = []
         for j in range(3):
@@ -193,6 +205,11 @@ def main():
             pooled = float(profits(pool, [(x[:4], x[4:])], POOLED, 4)[0].mean())
             cand_b.append(dict(seed=j, price=x[:4].tolist(), share=x[4:].tolist(), search_profit_own=v, search_profit_pooled=pooled))
             print(cell, "b seed", j, x.round(3), "own", round(v), "pooled", round(pooled), round((time.time() - t0) / 60), "min", flush=True)
+        if base_b is not None:   # baseline (b) as is, and refined by the coordinate search on D[0]
+            v0b = float(profits(pool, [(base_b[:4], base_b[4:])], D[0], 4)[0].mean()); xr, vr = coord(pool, base_b, D[0], 4, np.r_[np.full(4, 0.05), np.full(4, 0.025)], 3, v0b)
+            for j, (x, v) in ((3, (base_b, v0b)), (4, (xr, vr))):
+                cand_b.append(dict(seed=j, price=x[:4].tolist(), share=x[4:].tolist(), search_profit_own=v, search_profit_pooled=float(profits(pool, [(x[:4], x[4:])], POOLED, 4)[0].mean())))
+                print(cell, "b baseline candidate", j, np.round(x, 3), "pooled", round(cand_b[-1]["search_profit_pooled"]), flush=True)
         sel_b = max(cand_b, key=lambda c: c["search_profit_pooled"]); res["b_search"] = cand_b; res["b_search_selected_seed"] = sel_b["seed"]
         tb = {}
         for c in cand_b:
@@ -200,7 +217,7 @@ def main():
             c["test_profit"] = float(np.mean([x["profit"] for x in r])); c["days"] = {k: [x[k] for x in r] for k in r[0]}
         res["b"] = dict(price=sel_b["price"], share=sel_b["share"], days={k: [x[k] for x in tb[sel_b["seed"]]] for k in tb[sel_b["seed"]][0]})
         # P0 references and the (p = 1, s = 0.75) reference
-        pc = np.round(np.arange(0.4, 3.0 + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
+        pc = np.round(np.arange(0.4, P_HI + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])
         pf = np.unique(np.round(np.clip(np.arange(pb - 0.1, pb + 0.1 + 1e-9, 0.025), P_LO, P_HI), 5)); v1 = profits(pool, [(p, 0.75) for p in pf], D[0], 1)[0].mean(1); p_const = float(pf[int(np.argmax(v1))]); v_const = float(v1.max())
         p4, v4 = search_price4(pool, p_const, D[0]); p0_choice = "price4" if v4 > v_const else "const"
         desc = lambda price, share, per: dict(price=np.atleast_1d(price).tolist(), share=np.atleast_1d(share).tolist(), days=(lambda rr: {k: [x[k] for x in rr] for k in rr[0]})(rmap(pool, [(np.asarray(price, float) if per > 1 else float(np.ravel(price)[0]), np.asarray(share, float) if per > 1 else float(np.ravel(share)[0]), per, d) for d in TEST])))
