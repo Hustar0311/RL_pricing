@@ -1,0 +1,24 @@
+#!/bin/bash
+#JSUB -J cpu_t12_rl_01
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t12_rl_01.%J.out
+#JSUB -e cpu_t12_rl_01.%J.err
+# T3c RL batch job 1 of 4: lines 10..19 of t12_t3c.txt (10 runs, 5 threads each).  Needs the static starts of cpu_t12_static_t3c.  Prefix t12, 8 validation days.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export T2_R10_START=r10/proto2 T2_PFX=t12 T2_VAL_DAYS=8 OMP_NUM_THREADS=5 MKL_NUM_THREADS=5
+python platform/check_env.py || true
+pids=()
+for ((k = 10; k < 20; k++)); do
+  python platform/job_packer.py --manifest platform/manifests/t12_t3c.txt --start $k --end $((k+1)) --device cpu &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null' TERM
+job_rc=0
+for p in "${pids[@]}"; do
+  wait "$p"; r=$?
+  while [ "$r" -gt 128 ] && kill -0 "$p" 2>/dev/null; do wait "$p"; r=$?; done
+  [ "$r" -gt "$job_rc" ] && job_rc=$r
+done
+exit $job_rc

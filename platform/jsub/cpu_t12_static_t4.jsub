@@ -1,0 +1,15 @@
+#!/bin/bash
+#JSUB -J cpu_t12_static_t4
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t12_static_t4.%J.out
+#JSUB -e cpu_t12_static_t4.%J.err
+# T4: protocol-v2 static search of S2 (theta_d 0.3) and S3 (theta_d 0.1) under M2 (kappa from the bdB preset: 3.6148 / 10.8133), 30 workers each.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python tools/r10_proto.py --setting S2 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 30 > $RLP_ROOT/logs/S2_M2.log 2>&1 &
+python tools/r10_proto.py --setting S3 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 30 > $RLP_ROOT/logs/S3_M2.log 2>&1 &
+wait

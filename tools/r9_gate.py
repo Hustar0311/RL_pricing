@@ -26,12 +26,17 @@ CAL = OUT / "kappa_bd.json"
 def kw_for(setting, timing, kmean=None, market="M2", preset_file=None):
     """sd_v2e_w025 driver model of a grid setting with the given decision timing (explicit in the config, not via env)."""
     pfile = preset_file or OLD_PRESET
+    if market == "M3":   # round 11: passenger-side BR only = M0 driver rules (threshold, T_d = 1) + passenger entry mechanism (M2 model)
+        kw = dict(T1.preset_kw(setting, "m0_v0rules", str(L.ROOT / "configs" / "driver_model_m0_v0rules.json"), "M2")[0])
+        if timing != "legacy":
+            kw["driver_decision_timing"] = timing
+        return kw
     if market == "M0":   # original-paper rules on both sides (threshold driver rule, T_d = 1): no kappa
         kw = dict(T1.preset_kw(setting, "m0_v0rules", str(L.ROOT / "configs" / "driver_model_m0_v0rules.json"), "M0")[0])
         if timing != "legacy":
             kw["driver_decision_timing"] = timing
         return kw
-    kw = dict(T1.preset_kw(setting, "sd_v2e_w025", str(pfile), market)[0])
+    kw = dict(T1.preset_kw(setting, "sd_v2e_w025", str(pfile), "M0" if market == "T3c" else market)[0])   # T3c (round 11): driver-side BR only, passenger original rule
     if kmean is not None:
         kw["driver_kappa_mean"] = kmean
     if timing != "legacy":

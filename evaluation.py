@@ -295,7 +295,7 @@ def day_plan(total_minutes):
 NYC_EVAL_MINUTES = 2880
 
 
-def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, seeds, days, full_horizon=False):
+def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, seeds, days, full_horizon=False, demand_scale=None, driver_shock=None):
     """Score a (frozen) controller on CRN days: mean platform profit per day plus full summaries."""
     scores = []
     for i, seed in enumerate(seeds):
@@ -309,7 +309,7 @@ def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, see
             policy = FrozenRLPolicy(controller, args.frequency, args.od_permutation)
             warm = np.asarray(train_rates[-1440:]) if len(train_rates) >= 1440 else None
             rates = np.asarray(test_rates[:NYC_EVAL_MINUTES]) if full_horizon else np.asarray(test_rates[d * DAY:(d + 1) * DAY])   # NYC: the first 2880 held-out minutes, exactly the horizon of the static references (tools/t3_nyc_static.py SR.MINUTES)
-            records = simulate(env, policy, rates, seed, make_matcher(tt), warmup_rates=warm)
+            records = simulate(env, policy, rates, seed, make_matcher(tt), warmup_rates=warm, demand_scale=demand_scale, driver_shock=driver_shock)
         finally:
             controller.held_share = saved_held
         scores.append(summarize(records, len(vp)))

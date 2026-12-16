@@ -129,7 +129,8 @@ def search_price4(pool, p_const, days):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--setting"); ap.add_argument("--market", choices=["M0", "M1", "M2"])
+    ap.add_argument("--setting"); ap.add_argument("--market", choices=["M0", "M1", "M2", "M3", "T3c"])
+    ap.add_argument("--override", action="append", default=[], metavar="KEY=VALUE", help="round 11 (T7 disclosure): change one simulator configuration key of the cell, e.g. driver_earnings_signal=online; use with --tag")
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
     ap.add_argument("--nyc", choices=["sb30", "sb", "orig30", "orig"], help="NYC scenario (2880-minute days, 10 test days 201-210, before_dispatch preset); orig*: only the P0 references (price at s = 0.75)")
     ap.add_argument("--cache", help="json cache of day results (restart continues)")
@@ -146,6 +147,13 @@ def main():
             TEST = TEST[:2]
     else:
         kw = R.kw_of(a.setting, a.market, a.kmean, a.kdelta, a.q, a.preset_file); folder = str(L.SETTINGS[a.setting]["folder"])
+        for item in a.override:
+            k, v = item.split("=", 1)
+            try: kw[k] = int(v)
+            except ValueError:
+                try: kw[k] = float(v)
+                except ValueError: kw[k] = v
+        if a.override and not a.tag: ap.error("--override needs --tag so that the cell does not overwrite the base cell")
     if a.cache:
         CACHE["path"] = Path(a.cache)
         CACHE["d"] = json.loads(CACHE["path"].read_text()) if CACHE["path"].exists() else {}

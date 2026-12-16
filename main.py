@@ -462,6 +462,10 @@ def get_arguments(argv):
                         help='round 9, with --crn_test: score the frozen policy under another driver decision order (output file gets --eval_tag)')
     parser.add_argument('--eval_kappa_mean', type=float, default=None, help='round 9, with --crn_test: score under this driver kappa_mean')
     parser.add_argument('--eval_tag', default='', help='round 9: suffix of the crn_test file when --eval_timing / --eval_kappa_mean are used')
+    parser.add_argument('--eval_override', action='append', default=[], metavar='KEY=VALUE',
+                        help='round 11, with --crn_test: score the frozen policy with this configuration key changed (e.g. driver_earnings_signal=online, driver_signal_scale=0.307, income_window=1); needs --eval_tag')
+    parser.add_argument('--eval_demand_shock', type=float, default=None, help='round 11, with --crn_test: demand multiplier during minutes 240-480 of the day (e.g. 1.3)')
+    parser.add_argument('--eval_driver_shock', type=float, default=None, help='round 11, with --crn_test: fraction of the fleet forced offline from minute 240 (e.g. 0.2)')
     parser.add_argument('--eval_epoch', type=int, default=0, help='with --crn_test: checkpoint epoch (0 = validation-selected / last)')
     parser.add_argument('--dry_run', action='store_true', default=False,
                         help='check configuration, data files and output paths, print a JSON report and exit (no training)')

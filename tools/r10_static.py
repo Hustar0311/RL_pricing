@@ -16,10 +16,10 @@ PRESET_B = "driver_model_v2e_w025_bdB.json"
 
 
 def kw_of(setting, market, kmean=None, kdelta=None, q=1.0, preset_file=PRESET_B):
-    if kmean is None and market != "M0":   # target-B kappa from the preset file (kw_for itself reads the sd_v2e_w025 base preset: only kappa_mean differs)
+    if kmean is None and market not in ("M0", "M3"):   # target-B kappa from the preset file (kw_for itself reads the sd_v2e_w025 base preset: only kappa_mean differs)
         kmean = json.loads((L.ROOT / "configs" / preset_file).read_text())["presets"]["sd_v2e_w025_bdB"]["scenarios"][setting]["kappa_mean"]
     kw = G.kw_for(setting, "before_dispatch", kmean, market)
-    if kdelta is not None and market != "M0":
+    if kdelta is not None and market not in ("M0", "M3"):
         kw["driver_kappa_delta"] = kdelta
     if q != 1.0:
         kw["driver_dropoff_decision_prob"] = q
@@ -55,7 +55,7 @@ def paired(x, y):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--setting", required=True); ap.add_argument("--market", required=True, choices=["M0", "M1", "M2"])
+    ap.add_argument("--setting", required=True); ap.add_argument("--market", required=True, choices=["M0", "M1", "M2", "M3", "T3c"])
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
     ap.add_argument("--preset_file", default=PRESET_B); ap.add_argument("--out", required=True); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=14)
     ap.add_argument("--b_seeds", type=int, nargs="+", default=[0, 1, 2], help="(b) search seeds (user decision 2026-12-14: 3 seeds, keep the one with the best SEARCH-day profit, report the range)")

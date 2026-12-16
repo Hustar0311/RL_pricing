@@ -21,6 +21,8 @@ DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/", "
 GAMMA = {"S0": "0.1", "S1": "0.5", "N30": "0.1", "N242": "0.1", "O242": "0.1"}
 # round 11: NYC settings (T8 / T9).  N30 = nyc30_sb, N242 = nyc242_sb, O242 = NYC-242 original (price only, market M0).  Always the bdB preset, whole-horizon (2880 min) validation and 10 CRN test days;
 # warm starts <T2_R10_START>/<cell>_start_*.json with cell = sb30_M2, sb_M2, orig_M0 (tools/r10_proto.py --nyc).
+# round 11 single-sided markets: T3c = driver-side BR only (passenger original rule, bdB driver preset); M3 = passenger-side BR only (passenger entry M2, original M0 driver rules)
+PMODEL = {"T3c": "M0", "M3": "M2"}
 NYC = {"N30": dict(key="nyc30_sb", cell="sb30_M2"), "N242": dict(key="nyc242_sb", cell="sb_M2"), "O242": dict(key="nyc242", cell="orig_M0")}
 
 
@@ -70,12 +72,12 @@ def build(a):
     if t3:   # round 8: T3 main experiment, always sd_v2e_w025 and a warm start from the static reference of the cell (tools/t3_static.py)
         name = "{}_{}_{}_{}_seed{}".format(PFX, a.setting, market, a.policy, a.seed)
     preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
-    if t3 and (R10 and market != "M0" or a.setting in NYC):
+    if t3 and (R10 and market not in ("M0", "M3") or a.setting in NYC):
         preset_name, preset_file = "sd_v2e_w025_bdB", WORK / "RL_pricing_modified" / "configs" / "driver_model_v2e_w025_bdB.json"
-    if t3 and market == "M0" and a.setting not in NYC:   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
+    if t3 and market in ("M0", "M3") and a.setting not in NYC:   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
         preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
-            "--action_mode", "share", "--passenger_model", market if t3 else a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
+            "--action_mode", "share", "--passenger_model", PMODEL.get(market, market) if t3 else a.passenger_model, "--passenger_wait_sensitivity", GAMMA[a.setting], "--income_window", "30",
             "--loss_aversion", "1.0", "--share_period", "30", "--val_every", os.environ.get("T2_VAL_EVERY", "5"), "--keep_checkpoints", "2", "--batch_size", "32", "--device", os.environ.get("T2_DEVICE", "cpu"),
             "--run_class", "formal", "--allow_draft_driver_params", "--disable_process_audit", "-d", DATA[a.setting], "--share_policy", share_policy,
             "--driver_preset", preset_name, "--driver_preset_json", str(preset_file), "--driver_preset_scenario", NYC[a.setting]["key"] if a.setting in NYC else a.setting, "-n", tag + ("SMK" if getattr(a, "smoke", False) else "")]
@@ -149,7 +151,7 @@ def main():
     ap.add_argument("--passenger_model", default="M2")
     ap.add_argument("--t3", action="store_true", help="round 8: T3 run (name t3_<setting>_<market>_<policy>_seed<n>, sd_v2e_w025, warm start from tools/t3_static.py output)")
     ap.add_argument("--smoke", action="store_true", help="round 8 check run: 1 epoch under a separate tag (folder), never mixed with real runs")
-    ap.add_argument("--market", default="M2", choices=["M0", "M1", "M2"])
+    ap.add_argument("--market", default="M2", choices=["M0", "M1", "M2", "M3", "T3c"])
     ap.add_argument("--dry_run", action="store_true")
     ap.add_argument("--auto_resume", action="store_true", help="resume from the newest joint_checkpoint_<k>.pt of this run's folder if there is one (platform jobs); a finished run (train_log_<epochs>.csv) exits 0 at once")
     ap.add_argument("--resume", type=int, default=0, help="resume from this epoch's checkpoint; without it an output folder that already holds checkpoints is an error")

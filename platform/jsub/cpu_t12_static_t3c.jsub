@@ -1,0 +1,17 @@
+#!/bin/bash
+#JSUB -J cpu_t12_static_t3c
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t12_static_t3c.%J.out
+#JSUB -e cpu_t12_static_t3c.%J.err
+# Protocol-v2 static search of the four single-sided cells (S0, S1 x M3 passenger-side only, T3c driver-side only), 15 workers each.  Outputs <cell>.json and <cell>_start_{P0,P1,b}.json in ../artifacts/v2_runs/r10/proto2
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python tools/r10_proto.py --setting S0 --market M3 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S0_M3.log 2>&1 &
+python tools/r10_proto.py --setting S0 --market T3c --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S0_T3c.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market M3 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1_M3.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market T3c --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1_T3c.log 2>&1 &
+wait

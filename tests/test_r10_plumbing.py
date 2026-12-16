@@ -74,3 +74,16 @@ def test_checkpoint_every_and_replay_flags():
     base = [sys.executable, "main.py", "--help"]
     out = subprocess.run(base, capture_output=True, text=True).stdout
     assert "--checkpoint_every" in out and "--replay_epochs" in out and "--eval_full_horizon" in out and "--crn_days" in out
+
+
+def test_single_sided_markets_and_t7_flags():
+    import subprocess, sys
+    sys.path.insert(0, "tools")
+    import r9_gate as G, signal_lib as L
+    path = L.ROOT / "configs" / "driver_model_v2e_w025_bdB.json"
+    m3 = G.kw_for("S1", "before_dispatch", None, "M3")          # passenger-side BR only: entry on, driver threshold rule
+    assert m3["use_passenger_entry_br"] is True and m3["use_driver_online_br"] is False and m3["driver_decision_timing"] == "before_dispatch"
+    t3c = G.kw_for("S1", "before_dispatch", 1.6032, "T3c")   # driver-side BR only: entry off, driver BR on
+    assert t3c["use_passenger_entry_br"] is False and t3c["use_driver_online_br"] is True and t3c["driver_kappa_mean"] == 1.6032
+    out = subprocess.run([sys.executable, "main.py", "--help"], capture_output=True, text=True).stdout
+    assert "--eval_override" in out and "--eval_demand_shock" in out and "--eval_driver_shock" in out

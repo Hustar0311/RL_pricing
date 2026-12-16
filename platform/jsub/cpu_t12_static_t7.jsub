@@ -1,0 +1,16 @@
+#!/bin/bash
+#JSUB -J cpu_t12_static_t7
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t12_static_t7.%J.out
+#JSUB -e cpu_t12_static_t7.%J.err
+# T7: S1 x M2 constant and (b) RE-SOLVED under the disclosure counterfactuals (A: online hourly-pay signal, c = 0.3068; B: income_window = 1; A+B), 20 workers each, cells S1_M2_discA / _discB / _discAB.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python tools/r10_proto.py --setting S1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 --tag _discA --override driver_earnings_signal=online --override driver_signal_scale=0.306792 > $RLP_ROOT/logs/S1_M2_discA.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 --tag _discB --override income_window=1 > $RLP_ROOT/logs/S1_M2_discB.log 2>&1 &
+python tools/r10_proto.py --setting S1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 --tag _discAB --override driver_earnings_signal=online --override driver_signal_scale=0.306792 --override income_window=1 > $RLP_ROOT/logs/S1_M2_discAB.log 2>&1 &
+wait
