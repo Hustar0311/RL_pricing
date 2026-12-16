@@ -21,7 +21,7 @@ for res in sorted((root / "RL_pricing_modified" / "results").rglob("*")) if (roo
     n = res.name
     if n == "policy_best.pt" or n.startswith("crn_test_epoch") or n in ("validation_log.json", "train_log_100.csv", "training_diagnostics_100.json", "metadata.json"):
         keep.append(res)
-for extra in [root / "artifacts" / "v2_runs" / "registry.jsonl"] + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.txt")) + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.log")):
+for extra in [root / "artifacts" / "v2_runs" / "registry.jsonl", root / "artifacts" / "v2_runs" / "t2" / "registry.jsonl"] + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.txt")) + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.log")):
     if extra.exists():
         keep.append(extra)
 if a.include_static:
