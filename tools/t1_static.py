@@ -27,7 +27,7 @@ OUT = L.WORK / "artifacts" / "v2_runs" / "t1_sd_v2"
 def preset_kw(setting, preset="sd_v2", path=None, passenger_model="M2"):
     data, digest = DP.load(path)
     p = data["presets"][preset]
-    sc = p["scenarios"][setting]
+    sc = p["scenarios"].get(setting) or p["scenarios"][L.SETTINGS[setting]["alias"]]   # round 14: new settings use the entry of their alias in files that do not list them (original-rules preset)
     st = L.SETTINGS[setting]
     kw = dict(use_passenger_entry_br=st["entry"], passenger_model=passenger_model, passenger_wait_sensitivity=st["gamma"],
               use_driver_online_br=True, driver_state_dependence=True, beta_driver=sc["theta_d"], driver_kappa_mean=sc["kappa_mean"],

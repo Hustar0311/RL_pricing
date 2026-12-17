@@ -1,0 +1,27 @@
+#!/bin/bash
+#JSUB -J cpu_t14_u3a
+#JSUB -q common
+#JSUB -n 30
+#JSUB -o cpu_t14_u3a.%J.out
+#JSUB -e cpu_t14_u3a.%J.err
+# U3 group 1 (independence): S1 x M2, P1.5S stabilised, warm start from the CONSTANT static solution S1_M2_start_P1.json, 5 seeds, validation 8 days; 5 runs x 5 threads.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1 || exit 1   # fail now, not after 2 h
+export T2_R10_START=r10/proto2 T2_PFX=t14 T2_VAL_DAYS=8 OMP_NUM_THREADS=5 MKL_NUM_THREADS=5
+pids=()
+for ((k = 0; k < 5; k++)); do
+  python platform/job_packer.py --manifest platform/manifests/t14_u3a.txt --start $k --end $((k+1)) --device cpu &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null' TERM
+job_rc=0
+for p in "${pids[@]}"; do
+  wait "$p"; r=$?
+  while [ "$r" -gt 128 ] && kill -0 "$p" 2>/dev/null; do wait "$p"; r=$?; done
+  [ "$r" -gt "$job_rc" ] && job_rc=$r
+done
+exit $job_rc

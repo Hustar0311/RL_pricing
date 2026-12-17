@@ -25,7 +25,7 @@ CAL = OUT / "kappa_bd.json"
 
 def kw_for(setting, timing, kmean=None, market="M2", preset_file=None):
     """sd_v2e_w025 driver model of a grid setting with the given decision timing (explicit in the config, not via env)."""
-    pfile = preset_file or OLD_PRESET
+    pfile = preset_file or (L.ROOT / "configs" / L.SETTINGS[setting]["preset_file"] if "preset_file" in L.SETTINGS.get(setting, {}) else OLD_PRESET)
     if market == "M3":   # round 11: passenger-side BR only = M0 driver rules (threshold, T_d = 1) + passenger entry mechanism (M2 model)
         kw = dict(T1.preset_kw(setting, "m0_v0rules", str(L.ROOT / "configs" / "driver_model_m0_v0rules.json"), "M2")[0])
         if timing != "legacy":

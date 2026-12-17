@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT.parent
 OUT = WORK / "artifacts" / "v2_runs" / "t2"
 PRESET = WORK / "artifacts" / "nyc_driver_params" / "driver_model_v2e_draft.json"
-DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/", "N30": "../scenarios/nyc30_sb/", "N242": "../scenarios/nyc242_sb/", "O242": "../RL_pricing_baseline/nyc_small/"}
-GAMMA = {"S0": "0.1", "S1": "0.5", "N30": "0.1", "N242": "0.1", "O242": "0.1"}
+DATA = {"S0": "grid_small_dynamic/4/4/", "S1": "../scenarios/supply_binding/", "S1r1": "../scenarios/supply_binding_s1/", "S1r2": "../scenarios/supply_binding_s2/", "S1r3": "../scenarios/supply_binding_s3/", "N30": "../scenarios/nyc30_sb/", "N242": "../scenarios/nyc242_sb/", "O242": "../RL_pricing_baseline/nyc_small/"}
+GAMMA = {"S0": "0.1", "S1": "0.5", "S1r1": "0.5", "S1r2": "0.5", "S1r3": "0.5", "N30": "0.1", "N242": "0.1", "O242": "0.1"}
 # round 11: NYC settings (T8 / T9).  N30 = nyc30_sb, N242 = nyc242_sb, O242 = NYC-242 original (price only, market M0).  Always the bdB preset, whole-horizon (2880 min) validation and 10 CRN test days;
 # warm starts <T2_R10_START>/<cell>_start_*.json with cell = sb30_M2, sb_M2, orig_M0 (tools/r10_proto.py --nyc).
 # round 11 single-sided markets: T3c = driver-side BR only (passenger original rule, bdB driver preset); M3 = passenger-side BR only (passenger entry M2, original M0 driver rules)
@@ -26,13 +26,15 @@ PMODEL = {"T3c": "M0", "M3": "M2"}
 NYC = {"N30": dict(key="nyc30_sb", cell="sb30_M2"), "N242": dict(key="nyc242_sb", cell="sb_M2"), "O242": dict(key="nyc242", cell="orig_M0")}
 
 
+NEWSET = ("S1r1", "S1r2", "S1r3")   # round 14: settings that have a DATA entry and need configs/driver_model_v2e_w025_bdB_f2.json
 VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2", ""), "P2K": ("P2", "K4"), "P2S": ("P2", "S"), "P2N": ("P2", "N"), "P2D": ("P2", "D"),
             # round 7, w = 0.25 queue: S = stabilised (share-row actor lr x 0.1, residual clip +-0.2; P1: kappa_lr 0.001), always with --log_action_stats
             "P1S": ("P1", "S1"), "P1.5S": ("P1.5", "S15"), "P2KS": ("P2", "K4S"),
             "P1S3": ("P1", "S13"),
-            "P1.5S4": ("P1.5", "S15T4"), "P2S4": ("P2", "ST4")}   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
+            "P1.5S4": ("P1.5", "S15T4"), "P2S4": ("P2", "ST4"),
+            "P1.5SC": ("P1.5", "S15C")}   # round 14 U3: P1.5S stabilised, warm start from the CONSTANT static solution (P1 start file) instead of (b)   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
 T2B = ("P1.5S4", "P2S4")
-STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + T2B
+STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3", "P1.5SC") + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
 R10 = bool(os.environ.get("T2_R10"))      # round 10: T3-style runs under before_dispatch with target-B kappa (preset sd_v2e_w025_bdB), names t10_*, warm starts from r10/static_B
@@ -74,6 +76,8 @@ def build(a):
     preset_name, preset_file = ("sd_v2e_w025", WORK / "RL_pricing_modified" / W025["file"]) if w025 else ("sd_v2e", PRESET)
     if t3 and (R10 and market not in ("M0", "M3") or a.setting in NYC):
         preset_name, preset_file = "sd_v2e_w025_bdB", WORK / "RL_pricing_modified" / "configs" / "driver_model_v2e_w025_bdB.json"
+    if t3 and a.setting in NEWSET and market not in ("M0", "M3"):   # round 14 settings: own driver-model file (copy of the bdB preset plus their entries)
+        preset_name, preset_file = "sd_v2e_w025_bdB", WORK / "RL_pricing_modified" / "configs" / "driver_model_v2e_w025_bdB_f2.json"
     if t3 and market in ("M0", "M3") and a.setting not in NYC:   # round 8: M0 = original rules on both sides (own preset file; sd_v2e_w025 untouched)
         preset_name, preset_file = "m0_v0rules", WORK / "RL_pricing_modified" / "configs" / "driver_model_m0_v0rules.json"
     args = ["--pricing_alg", "TD3_CNN", "-m", "train", "--n_epochs", str(a.epochs), "--seed", str(a.seed), "-sa", "Gaussian", "-pd", "0", "-pe", "0", "-ac",
@@ -93,7 +97,7 @@ def build(a):
         args += ["--validation_days", os.environ["T2_VAL_DAYS"]]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
-    if a.policy in ("P2S", "P1.5S", "P2KS") + T2B:
+    if a.policy in ("P2S", "P1.5S", "P2KS", "P1.5SC") + T2B:
         args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
     if a.policy == "P1S":
         args += ["--kappa_lr", "0.001"]
@@ -107,7 +111,7 @@ def build(a):
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
         if t3:
-            cls = "P0" if share_policy == "P0" else ("P1" if share_policy == "P1" else "b")
+            cls = "P0" if share_policy == "P0" else ("P1" if (share_policy == "P1" or a.policy == "P1.5SC") else "b")
             sfile = WORK / "artifacts" / "v2_runs" / (os.environ.get("T2_R10_START", "r10/static_B") if R10 else "t3_static") / "{}_start_{}.json".format(NYC[a.setting]["cell"] if a.setting in NYC else "{}_{}".format(a.setting, market), cls)
             args += ["--residual_start", str(sfile), "--residual_zero_init"]
             if share_policy == "P1":

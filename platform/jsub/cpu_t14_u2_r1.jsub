@@ -1,0 +1,20 @@
+#!/bin/bash
+#JSUB -J cpu_t14_u2_r1
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t14_u2_r1.%J.out
+#JSUB -e cpu_t14_u2_r1.%J.err
+# U2 instance supply_binding_s1 (same generator parameters as the benchmark, seed 1; all model parameters as the benchmark, no re-calibration): 6 protocol-v2 cells, 10 workers each: M2, M2 q = 0, M0 / T3c (cap 5.0), M3, M2 with theta_d 0.1.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1r1 S1r1t01 || exit 1   # fail now, not after 2 h
+python tools/r10_proto.py --setting S1r1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 10 > $RLP_ROOT/logs/S1r1_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1r1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 10 --tag _q0.0 --q 0.0 > $RLP_ROOT/logs/S1r1_M2_q0.0.log 2>&1 &
+python tools/r10_proto.py --setting S1r1 --market M0 --out ../artifacts/v2_runs/r10/proto2 --workers 10 --tag _pmax5 --pmax 5 > $RLP_ROOT/logs/S1r1_M0_pmax5.log 2>&1 &
+python tools/r10_proto.py --setting S1r1 --market T3c --out ../artifacts/v2_runs/r10/proto2 --workers 10 --tag _pmax5 --pmax 5 > $RLP_ROOT/logs/S1r1_T3c_pmax5.log 2>&1 &
+python tools/r10_proto.py --setting S1r1 --market M3 --out ../artifacts/v2_runs/r10/proto2 --workers 10 > $RLP_ROOT/logs/S1r1_M3.log 2>&1 &
+python tools/r10_proto.py --setting S1r1t01 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 10 > $RLP_ROOT/logs/S1r1t01_M2.log 2>&1 &
+wait

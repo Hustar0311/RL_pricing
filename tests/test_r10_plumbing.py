@@ -87,3 +87,30 @@ def test_single_sided_markets_and_t7_flags():
     assert t3c["use_passenger_entry_br"] is False and t3c["use_driver_online_br"] is True and t3c["driver_kappa_mean"] == 1.6032
     out = subprocess.run([sys.executable, "main.py", "--help"], capture_output=True, text=True).stdout
     assert "--eval_override" in out and "--eval_demand_shock" in out and "--eval_driver_shock" in out
+
+
+def test_round14_settings_and_runs():
+    import subprocess, sys, json, os
+    sys.path.insert(0, "tools")
+    import r10_static as R, signal_lib as L
+    # every single-factor setting builds its kw for the markets the plan uses, with the intended deviation only
+    base = R.kw_of("S1", "M2")
+    for st, field, val in (("S1t05", "beta_driver", 0.5), ("S1t03", "beta_driver", 0.3), ("S1t01", "beta_driver", 0.1)):
+        kw = R.kw_of(st, "M2"); assert kw[field] == val and kw["driver_decision_timing"] == "before_dispatch" and kw["use_passenger_entry_br"] is True
+    for st in ("S1f24", "S1f48", "S1r1", "S1r2", "S1r3"):
+        kw = R.kw_of(st, "M2"); assert kw["beta_driver"] == base["beta_driver"] and kw["driver_kappa_mean"] == base["driver_kappa_mean"]
+        assert L.SETTINGS[st]["folder"].exists(), st
+    assert R.kw_of("S1r2", "M0")["use_driver_online_br"] is False and R.kw_of("S1r3", "M3")["use_passenger_entry_br"] is True
+    assert R.kw_of("S1r1", "T3c")["use_passenger_entry_br"] is False and R.kw_of("S1r1t01", "M2")["beta_driver"] == 0.1
+    assert len(__import__("numpy").load(str(L.SETTINGS["S1f24"]["folder"] / "vp.npy"))) == 24 and len(__import__("numpy").load(str(L.SETTINGS["S1f48"]["folder"] / "vp.npy"))) == 48
+    # the benchmark's own preset files are untouched by the new file (new settings only in the f2 file)
+    for f, pn in (("driver_model_v2e_w025.json", "sd_v2e_w025"), ("driver_model_v2e_w025_bdB.json", "sd_v2e_w025_bdB")):
+        assert "S1t03" not in json.loads((L.ROOT / "configs" / f).read_text())["presets"][pn]["scenarios"]
+    # dry runs of the U3 variants
+    env = dict(os.environ, T2_R10="1", T2_PFX="t14", T2_R10_START="r10/proto2")
+    import t2_run as T
+    from types import SimpleNamespace
+    for st, pol in (("S1", "P1.5SC"), ("S1r1", "P1.5S")):
+        name, args = T.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=1, epochs=100, passenger_model="M2", w=0.25, t3=True, market="M2"))
+        assert name.startswith("t14_" + st) or name.startswith("t12_" + st) or name.startswith(os.environ.get("T2_PFX", "t") ), name
+        if pol == "P1.5SC": assert "_start_P1.json" in args[args.index("--residual_start") + 1]

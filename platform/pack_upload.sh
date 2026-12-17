@@ -16,7 +16,10 @@ cp "$WORK/artifacts/nyc_driver_params/driver_params_nyc.json" "$U/A/artifacts/ny
 cp "$WORK"/artifacts/v2_runs/r10/static_B/*_start_*.json "$U/A/artifacts/v2_runs/r10/static_B/"   # every cell present now (S1_M2 for the timing job; the rest are used by the later T3 reruns)
 cp "$WORK"/artifacts/v2_runs/r10/proto2/*_start_*.json "$U/A/artifacts/v2_runs/r10/proto2/" 2>/dev/null || echo "WARN: no protocol-v2 start files yet (run r10_proto_all first)"
 mkdir -p "$U/A/artifacts/v2_runs/t3_static"; cp "$WORK/artifacts/v2_runs/t3_static/nyc_sb30.json" "$WORK/artifacts/v2_runs/t3_static/nyc_orig30.json" "$U/A/artifacts/v2_runs/t3_static/"   # legacy NYC-30 optimum: centre of the NYC-242 search region
-cp -r "$WORK/scenarios/supply_binding" "$WORK/scenarios/supply_binding_mid" "$WORK/scenarios/supply_binding_high" "$U/A/scenarios/"   # S2 / S3 (round 11 T4)
+cp -r "$WORK/scenarios/supply_binding" "$WORK/scenarios/supply_binding_mid" "$WORK/scenarios/supply_binding_high" "$WORK/scenarios/supply_binding_s1" "$WORK/scenarios/supply_binding_s2" "$WORK/scenarios/supply_binding_s3" "$WORK/scenarios/supply_binding_f24" "$WORK/scenarios/supply_binding_f48" "$U/A/scenarios/"   # S2 / S3 (round 11 T4)
+for d in supply_binding supply_binding_mid supply_binding_high supply_binding_s1 supply_binding_s2 supply_binding_s3 supply_binding_f24 supply_binding_f48; do   # fail now, not after 2 h of an empty job
+  n=$(ls "$U/A/scenarios/$d"/*.npy 2>/dev/null | wc -l); [ "$n" -ge 7 ] || { echo "scenario $d incomplete in the upload ($n .npy files)"; exit 1; }
+done
 # B is NOT copied (9 GB, the disk is tight): it is uploaded from where it lives, the checksums are taken in place
 ( cd "$U/A" && find . -type f | sed 's#^\./##' | sort | xargs sha256sum > ../A.sha256 )
 ( cd "$WORK" && find RL_pricing_baseline/nyc_small scenarios/nyc_agg30 scenarios/nyc30_sb -type f | sort | xargs sha256sum > "$U/B.sha256" )

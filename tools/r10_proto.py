@@ -165,7 +165,17 @@ def main():
         CACHE["path"] = Path(a.cache)
         CACHE["d"] = json.loads(CACHE["path"].read_text()) if CACHE["path"].exists() else {}
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True); cell = "{}_{}{}".format(a.setting, a.market, a.tag)
-    res = dict(cell=cell, config=kw, q=a.q, timing="before_dispatch", protocol="v2", search_days=[list(x) for x in D], test_days=[TEST[0], TEST[-1]])
+    dev = []   # round 14: which factors differ from the benchmark (S1 / M2 / q = 1 / price cap 3.0 / no override)
+    stf = L.SETTINGS.get(a.setting, {}).get("factor")
+    if stf: dev.append("setting: " + stf["changed"])
+    elif a.setting not in ("S1",): dev.append("setting " + a.setting + " (earlier grid setting, not the benchmark)")
+    if a.market != "M2": dev.append("market " + a.market)
+    if a.q != 1.0: dev.append("q = %s" % a.q)
+    if a.kdelta is not None: dev.append("kdelta = %s" % a.kdelta)
+    if a.kmean is not None: dev.append("kmean = %s" % a.kmean)
+    if a.pmax != 3.0: dev.append("price cap %s" % a.pmax)
+    if a.override: dev.append("override " + ",".join(a.override))
+    res = dict(factor=dict(deviations=dev, n_deviations=len(dev), single_factor=len(dev) <= 1, benchmark="S1 (supply_binding seed 0, theta_d 1.0, kappa 1.6032, M2, before_dispatch, q = 1, cap 3.0, protocol v2)"), cell=cell, config=kw, q=a.q, timing="before_dispatch", protocol="v2", search_days=[list(x) for x in D], test_days=[TEST[0], TEST[-1]])
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         if a.nyc in ("orig30", "orig"):   # original NYC scenarios: P0 references only
             pc = np.round(np.arange(0.4, P_HI + 1e-9, 0.1), 4) if not TINY else np.array([0.5, 0.6]); v0 = profits(pool, [(p, 0.75) for p in pc], D[0], 1)[0].mean(1); pb = float(pc[int(np.argmax(v0))])

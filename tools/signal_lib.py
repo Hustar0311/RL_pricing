@@ -42,6 +42,28 @@ SETTINGS = {
     "S3": dict(folder=WORK / "scenarios" / "supply_binding_high", minutes=None, entry=True, gamma=0.5,
                theta=0.1, sd_theta=0.1, kmean=2.49, seeds=(1, 2, 3, 4)),
 }
+# round 14 (single-factor settings; every one differs from the benchmark S1 in exactly one factor, see FACTORS).  alias = setting whose
+# entry the original-rules preset file (m0_v0rules, no scenarios for these) uses; preset_file = configs/ file with their driver-model entries.
+F2_FILE = "driver_model_v2e_w025_bdB_f2.json"
+FACTORS = {}
+
+
+def _new(folder, theta, factor, alias="S1"):
+    FACTORS_KEY = dict(factor)
+    return dict(folder=WORK / "scenarios" / folder, minutes=None, entry=True, gamma=0.5, theta=theta, sd_theta=theta, kmean=0.0, seeds=(1, 2, 3, 4),
+                alias=alias, preset_file=F2_FILE, factor=FACTORS_KEY)
+
+
+_B = dict(instance="supply_binding", theta_d=1.0, kappa="target B", fleet=32)
+for _name, _folder, _theta, _chg in (
+        ("S1t05", "supply_binding", 0.5, "theta_d = 0.5 (kappa re-calibrated to target B)"), ("S1t03", "supply_binding", 0.3, "theta_d = 0.3 (kappa re-calibrated to target B)"),
+        ("S1t01", "supply_binding", 0.1, "theta_d = 0.1 (kappa re-calibrated to target B)"),
+        ("S1f24", "supply_binding_f24", 1.0, "24 vehicles (first 24 of the benchmark 32; kappa unchanged)"), ("S1f48", "supply_binding_f48", 1.0, "48 vehicles (benchmark 32 + 16 copies; kappa unchanged)"),
+        ("S1r1", "supply_binding_s1", 1.0, "scenario instance seed 1"), ("S1r2", "supply_binding_s2", 1.0, "scenario instance seed 2"), ("S1r3", "supply_binding_s3", 1.0, "scenario instance seed 3"),
+        ("S1r1t01", "supply_binding_s1", 0.1, "instance seed 1, theta_d = 0.1 (kappa of the benchmark instance, not re-calibrated)"),
+        ("S1r2t01", "supply_binding_s2", 0.1, "instance seed 2, theta_d = 0.1 (kappa of the benchmark instance, not re-calibrated)"),
+        ("S1r3t01", "supply_binding_s3", 0.1, "instance seed 3, theta_d = 0.1 (kappa of the benchmark instance, not re-calibrated)")):
+    SETTINGS[_name] = _new(_folder, _theta, dict(changed=_chg, benchmark="S1: supply_binding seed 0, theta_d 1.0, kappa 1.6032, M2, before_dispatch, q = 1"))
 _CACHE = {}
 
 

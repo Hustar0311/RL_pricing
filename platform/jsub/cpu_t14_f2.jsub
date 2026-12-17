@@ -1,0 +1,22 @@
+#!/bin/bash
+#JSUB -J cpu_t14_f2
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t14_f2.%J.out
+#JSUB -e cpu_t14_f2.%J.err
+# F2 (theta_d 0.5 / 0.3 / 0.1 on the benchmark instance, kappa re-calibrated to target B in configs/driver_model_v2e_w025_bdB_f2.json) + F4 f24 (24 vehicles): protocol-v2 static cells, 15 workers each; then U1 near-optimal share scans.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1t05 S1t03 S1t01 S1f24 || exit 1   # fail now, not after 2 h
+python tools/r10_proto.py --setting S1t05 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1t05_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1t03 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1t03_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1t01 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1t01_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1f24 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1f24_M2.log 2>&1 &
+wait
+python tools/r14_u1.py near --setting S1t05 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1t05_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1t03 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1t03_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1t01 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1t01_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1f24 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1f24_M2_near.log 2>&1

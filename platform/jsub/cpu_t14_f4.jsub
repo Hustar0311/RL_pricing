@@ -1,0 +1,19 @@
+#!/bin/bash
+#JSUB -J cpu_t14_f4
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t14_f4.%J.out
+#JSUB -e cpu_t14_f4.%J.err
+# F4 f48 (48 vehicles, kappa unchanged) static cell (30 workers) + U1 near-optimal share scans of the existing S1 / S2 / S3 x M2 cells (10 workers each), then f48.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1f48 S1 S2 S3 || exit 1   # fail now, not after 2 h
+python tools/r10_proto.py --setting S1f48 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 30 > $RLP_ROOT/logs/S1f48_M2.log 2>&1 &
+python tools/r14_u1.py near --setting S1 --market M2 --workers 10 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1_M2_near.log 2>&1 &
+python tools/r14_u1.py near --setting S2 --market M2 --workers 10 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S2_M2_near.log 2>&1 &
+python tools/r14_u1.py near --setting S3 --market M2 --workers 10 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S3_M2_near.log 2>&1 &
+wait
+python tools/r14_u1.py near --setting S1f48 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1f48_M2_near.log 2>&1

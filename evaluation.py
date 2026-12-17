@@ -312,5 +312,8 @@ def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, see
             records = simulate(env, policy, rates, seed, make_matcher(tt), warmup_rates=warm, demand_scale=demand_scale, driver_shock=driver_shock)
         finally:
             controller.held_share = saved_held
-        scores.append(summarize(records, len(vp)))
+        sm = summarize(records, len(vp)); T = len(records); idx = np.arange(T) * 4 // T   # round 14: mean share / price of the 4 equal parts of the scored horizon (shape of a learned time-of-day policy)
+        sm["share_period"] = [float(np.mean([r["share_mean"] for r, i in zip(records, idx) if i == k])) for k in range(4)]
+        sm["price_period"] = [float(np.mean([r["price_mean"] for r, i in zip(records, idx) if i == k])) for k in range(4)]
+        scores.append(sm)
     return scores
