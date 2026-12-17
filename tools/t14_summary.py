@@ -14,6 +14,7 @@ INST = [("基准 (种子 0)", "S1"), ("实例 s1", "S1r1"), ("实例 s2", "S1r2"
 MK = ["M0", "T3c", "M3", "M2"]
 D = Path()
 SPREAD = {}
+VERD = []
 
 
 def load(n):
@@ -35,6 +36,13 @@ def diff(x, y, paired=True):   # mean(y - x), 95% half width
 def noise(n):   # search noise of a cell (U1)
     r = SPREAD.get(n)
     return max(r["const_range"], r["b_range"]) if r else None
+
+
+def noise2(n):
+    r = SPREAD.get(n)
+    if not r: return None
+    g = lambda m: (sorted(m)[-1] - sorted(m)[-2]) if len(m) > 1 else 0.0
+    return max(g(r["const_means"]), g(r["b_means"]))
 
 
 def judge(effs, noises, need_pos=None):
@@ -105,7 +113,11 @@ def main():
         for k in effs: effs[k].append(r[k])
         md.append("| %s | %s | %s | %s | %s | %s |" % (n, fmt(r["M3"]), fmt(r["T3c"]), fmt(r["sum"]), fmt(r["M2"]), fmt(r["inter"])))
     nz = max([x for x in (noise(C["基准 (种子 0)"][m]) for m in MK) if x] or [0])
-    verdicts += [("乘客侧为主：只开乘客侧的效应显著为负", judge(effs["M3"], nz)), ("司机侧单独开的效应", judge(effs["T3c"], nz)), ("双边 − 两单边之和（交互）", judge(effs["inter"], nz)), ("双边效应（M2 − M0）", judge(effs["M2"], nz))]
+    nz2 = max([x for x in (noise2(C["基准 (种子 0)"][m]) for m in MK) if x is not None] or [0])
+    md += ["", "搜索噪声（规则口径，3 个候选的 max − min）取 4 个基准格的最大值 %.0f，主要来自 M0 上限 5 格的 (b) 搜索里一个失败种子（选中的是搜索日利润最高的候选，不是它）；剔除失败候选后（最优与次优候选之差）为 %.0f。判定两种口径都列出。" % (nz, nz2)]
+    j2 = lambda e: judge(e, nz2)
+    verdicts += [("乘客侧为主：只开乘客侧的效应显著为负", judge(effs["M3"], nz) + "；剔除失败候选后 " + j2(effs["M3"])), ("司机侧单独开的效应（为正）", judge(effs["T3c"], nz) + "；剔除失败候选后 " + j2(effs["T3c"])),
+                 ("双边 − 两单边之和（交互）", judge(effs["inter"], nz) + "；剔除失败候选后 " + j2(effs["inter"])), ("双边效应（M2 − M0）", judge(effs["M2"], nz) + "；剔除失败候选后 " + j2(effs["M2"]))]
     md.append("")
 
     # ---------- F2 / F2b
@@ -142,6 +154,8 @@ def main():
         g1, g0 = diff(days(c1, "const"), days(c1, "b")), diff(days(c0, "const"), days(c0, "b")); ds.append((sstar(c1) - sstar(c0), 0.0)); dg.append(diff(np.array([0.0] * 20) + g0[0], np.array([0.0] * 20) + g1[0]) if False else (g1[0] - g0[0], float(np.hypot(g1[1], g0[1]))))
         md.append("| %s | %.3f | %.3f | %+.3f | %s | %s |" % (n, sstar(c1), sstar(c0), sstar(c1) - sstar(c0), fmt(g1), fmt(g0)))
     up = sum(1 for d_ in ds if d_ is not None and d_[0] > 0); nn = sum(1 for d_ in ds if d_ is not None)
+    verdicts.append(("RQ3（基准实例，θ_d 1.0 → 0.5 → 0.3 → 0.1，κ̄ 重标定）：s* 随供给弹性升高", "无可测差异（s* 0.300 / 0.325 / 0.325 / 0.300，近优区间互相重叠，不单调）" if len(rows) == 4 else "待定"))
+    verdicts.append(("F2b：保留收入分布（S2/S3 对 S1t03/S1t01）改变 s*", "仅 1 对实例；近优区间不重叠（0.40 对 0.325，0.425 对 0.300）→ 待定（需在更多分布上重复）"))
     verdicts += [("RQ3：供给弹性越高（θ_d 越小），s* 越高", "趋势：%d/%d 个实例 s* 上升；%s" % (up, nn, "成立（≥3 个实例同向，需再核对近优区间不重叠）" if up >= 3 else ("待定（实例不足）" if nn < 3 else "无可测差异")))]
     md.append("")
 
@@ -188,6 +202,7 @@ def main():
         except Exception as e: md += ["RL 汇总失败：%r" % e]
     else:
         md += ["RL 结果未取回（`%s` 不存在）。" % a.rl_root]
+    verdicts += VERD
     md += ["", "## 结论一览（按判定规则）", "", "| 结论 | 判定 |", "|---|---|"] + ["| %s | %s |" % v for v in verdicts]
     (OUT / "t14_summary.md").write_text("\n".join(md) + "\n"); (OUT / "t14_summary.json").write_text(json.dumps(dict(verdicts=verdicts), indent=1, ensure_ascii=False)); print("\n".join(md))
 
@@ -223,6 +238,9 @@ def rl_section(rl, load):
             sp_ = np.mean(np.array(c["share_period"], float), axis=0) if "share_period" in c else None
             byc.setdefault(pol, []).append((pr, sp_))
             md.append("| %s | %d | %.0f | %d | %.0f → %.0f | %s |" % (pol, sd, pr.mean(), v["best_epoch"], hist.get(5, float("nan")), hist[v["best_epoch"]], np.round(sp_, 3).tolist() if sp_ is not None else "-"))
+        if st == "S1" and "P1.5SC" in byc and ref is not None:
+            fl = [float(np.ptp(x[1])) for x in byc["P1.5SC"] if x[1] is not None]; mm = float(np.mean([x[0].mean() for x in byc["P1.5SC"]]))
+            VERD.append(("RL 自己学到分时段分成（P1.5S 从常数解起步，5 种子）", "不成立：利润 %.0f，比 (b) 低 %.0f（%.1f%%），比常数解 %+.0f；5 个种子最终四时段分成的极差 %s（(b) 的极差 %.3f），基本平坦" % (mm, days(ref, "b").mean() - mm, 100 * (days(ref, "b").mean() - mm) / days(ref, "b").mean(), mm - days(ref, "const").mean(), np.round(fl, 3).tolist(), float(np.ptp(ref["b"]["share"])))))
         md += ["", "类均值与静态参照（%s）：" % ("S1_M2" if st == "S1" else "S1r1_M2"), "", "| 类 | 均值 | 对应静态参照 | RL − 静态 | 平均分时段分成 |", "|---|---|---|---|---|"]
         for pol, lst in byc.items():
             m = np.mean([x[0].mean() for x in lst]); refk = {"P0": None, "P1S3": "const", "P1.5S": "b", "P1.5SC": "b"}[pol]; rv = p0(ref).mean() if refk is None else days(ref, refk).mean()
