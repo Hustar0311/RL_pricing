@@ -1,0 +1,20 @@
+#!/bin/bash
+#JSUB -J cpu_t15_c_f24
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t15_c_f24.%J.out
+#JSUB -e cpu_t15_c_f24.%J.err
+# Task C2: instances s1-s3 with 24 vehicles (kappa 1.6032 unchanged): 3 protocol-v2 M2 cells at 20 workers, then near-optimal-s scans.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1r1f24 S1r2f24 S1r3f24 || exit 1   # fail now, not after 2 h
+python tools/r10_proto.py --setting S1r1f24 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 > $RLP_ROOT/logs/S1r1f24_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1r2f24 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 > $RLP_ROOT/logs/S1r2f24_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1r3f24 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 20 > $RLP_ROOT/logs/S1r3f24_M2.log 2>&1 &
+wait
+python tools/r14_u1.py near --setting S1r1f24 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1r1f24_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1r2f24 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1r2f24_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1r3f24 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1r3f24_M2_near.log 2>&1

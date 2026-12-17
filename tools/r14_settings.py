@@ -42,7 +42,7 @@ def kappas():
     base = json.loads((CFG / "driver_model_v2e_w025_bdB.json").read_text())["presets"]["sd_v2e_w025_bdB"]["scenarios"]["S1"]["kappa_mean"]
     out = {}
     for n, st in L.SETTINGS.items():
-        if "preset_file" not in st: continue
+        if st.get("preset_file") != L.F2_FILE: continue
         if n in k: out[n] = k[n]
         elif n.endswith("t01"): out[n] = k["S1t01"]          # other instances: the benchmark instance's theta_d = 0.1 kappa, not re-calibrated
         else: out[n] = base
@@ -56,7 +56,7 @@ def preset():
     for fname, pname in (("driver_model_v2e_w025.json", "sd_v2e_w025"), ("driver_model_v2e_w025_bdB.json", "sd_v2e_w025_bdB")):
         p = json.loads((CFG / fname).read_text())["presets"][pname]
         for n, st in L.SETTINGS.items():
-            if "preset_file" in st:
+            if st.get("preset_file") == L.F2_FILE:
                 p["scenarios"][n] = dict(theta_d=st["theta"], kappa_mean=round(kap[n], 4), kappa_delta=3.7, vp_floor=0.0, factor=st["factor"]["changed"])
         out["presets"][pname] = p
     (CFG / L.F2_FILE).write_text(json.dumps(out, indent=1)); print({n: round(v, 4) for n, v in kap.items()})

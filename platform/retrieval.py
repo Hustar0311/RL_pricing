@@ -27,6 +27,6 @@ for extra in [root / "artifacts" / "v2_runs" / "registry.jsonl", root / "artifac
 if a.include_static:
     keep += [p for p in sorted((root / "artifacts" / "v2_runs" / "r10" / "proto2_nyc").glob("*.json")) if not p.name.endswith("_cache.json")]
 if a.include_static:   # round 11 follow-up (t12): proto-v2 cells of the single-sided, S2/S3 and disclosure searches (files created by the jsub jobs; existing cells are overwritten by identical content only)
-    keep += [p for p in sorted((root / "artifacts" / "v2_runs" / "r10" / "proto2").glob("*.json")) if re.search(r"(_M3|_T3c|^S[23]_M2|_disc|_pmax|^S1[tfr]|_near)", p.name) and not p.name.endswith("_cache.json")]
+    keep += [p for p in sorted((root / "artifacts" / "v2_runs" / "r10" / "proto2").glob("*.json")) if re.search(r"(_M3|_T3c|^S[23]_M2|_disc|_pmax|^S1[tfrmc]|_near)", p.name) and not p.name.endswith("_cache.json")]
 Path(a.out).write_text("".join(str(p.relative_to(root)) + "\n" for p in keep))
 print(len(keep), "files ->", a.out)

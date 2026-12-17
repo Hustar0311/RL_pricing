@@ -114,3 +114,34 @@ def test_round14_settings_and_runs():
         name, args = T.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=1, epochs=100, passenger_model="M2", w=0.25, t3=True, market="M2"))
         assert name.startswith("t14_" + st) or name.startswith("t12_" + st) or name.startswith(os.environ.get("T2_PFX", "t") ), name
         if pol == "P1.5SC": assert "_start_P1.json" in args[args.index("--residual_start") + 1]
+
+
+def test_round15_settings_and_variants(monkeypatch):
+    import sys, json
+    sys.path.insert(0, "tools")
+    import numpy as np, r10_static as R, signal_lib as L, t2_run as T
+    from types import SimpleNamespace
+    base = R.kw_of("S1", "M2")
+    kap = json.loads((L.WORK / "artifacts/v2_runs/r11/f2b_kappa.json").read_text())
+    for fam in ("m525", "c05", "c025"):
+        for r in range(4):
+            st = "S1%s" % fam + ("r%d" % r if r else ""); kw = R.kw_of(st, "M2")
+            assert kw["beta_driver"] == base["beta_driver"] and abs(kw["driver_kappa_mean"] - round(kap["S1" + fam]["kmean_B"], 4)) < 1e-9, st   # theta_d untouched, kappa of the seed-0 calibration
+            assert L.SETTINGS[st]["folder"].exists() and L.SETTINGS[st]["preset_file"] == L.F2B_FILE
+    for r in (1, 2, 3):
+        for k, n in (("f24", 24), ("f48", 48)):
+            st = "S1r%d%s" % (r, k); assert len(np.load(str(L.SETTINGS[st]["folder"] / "vp.npy"))) == n and R.kw_of(st, "M2")["driver_kappa_mean"] == base["driver_kappa_mean"]
+    # the distribution scenarios differ from their base instance only in the intended field (tools/r15_settings.py check)
+    import r15_settings as S
+    S.check()
+    for f, pn in (("driver_model_v2e_w025.json", "sd_v2e_w025"), ("driver_model_v2e_w025_bdB.json", "sd_v2e_w025_bdB")):
+        assert "S1c05" not in json.loads((L.ROOT / "configs" / f).read_text())["presets"][pn]["scenarios"]
+    # RL variants differ only in the share-row actor lr multiplier
+    got = {}
+    for k_, v_ in dict(T2_R10="1", T2_PFX="t15", T2_R10_START="r10/proto2").items(): monkeypatch.setenv(k_, v_)
+    monkeypatch.setattr(T, "R10", True); monkeypatch.setattr(T, "PFX", "t15")
+    for pol in ("P1.5SC", "P1.5SClr03", "P1.5SClr1"):
+        name, args = T.build(SimpleNamespace(setting="S1", policy=pol, start="warm", seed=1, epochs=100, passenger_model="M2", w=0.25, t3=True, market="M2"))
+        got[pol] = (args[args.index("--share_actor_lr_scale") + 1], args[args.index("--share_residual_clip") + 1], args[args.index("--residual_start") + 1])
+    assert got["P1.5SC"][0] == "0.1" and got["P1.5SClr03"][0] == "0.3" and got["P1.5SClr1"][0] == "1.0"
+    assert len({v[1:] for v in got.values()}) == 1 and got["P1.5SC"][2].endswith("_start_P1.json")

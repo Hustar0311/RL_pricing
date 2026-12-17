@@ -64,6 +64,23 @@ for _name, _folder, _theta, _chg in (
         ("S1r2t01", "supply_binding_s2", 0.1, "instance seed 2, theta_d = 0.1 (kappa of the benchmark instance, not re-calibrated)"),
         ("S1r3t01", "supply_binding_s3", 0.1, "instance seed 3, theta_d = 0.1 (kappa of the benchmark instance, not re-calibrated)")):
     SETTINGS[_name] = _new(_folder, _theta, dict(changed=_chg, benchmark="S1: supply_binding seed 0, theta_d 1.0, kappa 1.6032, M2, before_dispatch, q = 1"))
+# round 15 (split of the reservation-income distribution into mean / dispersion, and F4 / disclosure on instances s1-s3): own driver-model file
+F2B_FILE = "driver_model_v2e_w025_bdB_f2b.json"
+_BASE15 = "S1: supply_binding seed 0 (profile_scale 5.0, concentration 1.0), theta_d 1.0, kappa 1.6032, M2, before_dispatch, q = 1"
+for _fam, _desc in (("m525", "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0)"),
+                    ("c05", "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0)"),
+                    ("c025", "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0)")):
+    for _r in range(4):
+        _n = "S1%s" % _fam + ("r%d" % _r if _r else "")
+        _f = "supply_binding_%s" % _fam + ("_s%d" % _r if _r else "")
+        SETTINGS[_n] = _new(_f, 1.0, dict(changed=_desc + ("; instance seed %d, kappa from the seed-0 calibration of this distribution" % _r if _r else "; kappa re-calibrated to target B on seed 0"), benchmark=_BASE15))
+        SETTINGS[_n]["preset_file"] = F2B_FILE
+        SETTINGS[_n]["distribution"] = _fam
+for _r in (1, 2, 3):
+    for _k, _veh in (("f24", 24), ("f48", 48)):
+        _n = "S1r%d%s" % (_r, _k)
+        SETTINGS[_n] = _new("supply_binding_s%d_%s" % (_r, _k), 1.0, dict(changed="instance seed %d with %d vehicles (kappa 1.6032 unchanged)" % (_r, _veh), benchmark=_BASE15))
+        SETTINGS[_n]["preset_file"] = F2B_FILE
 _CACHE = {}
 
 

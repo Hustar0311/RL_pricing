@@ -1,0 +1,22 @@
+#!/bin/bash
+#JSUB -J cpu_t15_b_c05
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t15_b_c05.%J.out
+#JSUB -e cpu_t15_b_c05.%J.err
+# Task B (c05): theta_d 1.0, reservation-income distribution factor 'c05' on instances seed 0-3, kappa re-calibrated on seed 0 only (configs/driver_model_v2e_w025_bdB_f2b.json); 4 protocol-v2 M2 cells at 15 workers, then near-optimal-s scans.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2 $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1c05 S1c05r1 S1c05r2 S1c05r3 || exit 1   # fail now, not after 2 h
+python tools/r10_proto.py --setting S1c05 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1c05_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1c05r1 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1c05r1_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1c05r2 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1c05r2_M2.log 2>&1 &
+python tools/r10_proto.py --setting S1c05r3 --market M2 --out ../artifacts/v2_runs/r10/proto2 --workers 15 > $RLP_ROOT/logs/S1c05r3_M2.log 2>&1 &
+wait
+python tools/r14_u1.py near --setting S1c05 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1c05_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1c05r1 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1c05r1_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1c05r2 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1c05r2_M2_near.log 2>&1
+python tools/r14_u1.py near --setting S1c05r3 --market M2 --workers 60 --out ../artifacts/v2_runs/r10/proto2 > $RLP_ROOT/logs/S1c05r3_M2_near.log 2>&1

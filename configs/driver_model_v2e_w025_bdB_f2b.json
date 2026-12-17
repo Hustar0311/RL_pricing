@@ -1,0 +1,408 @@
+{
+ "status": "v2_round15",
+ "date": "2026-12-17",
+ "presets": {
+  "sd_v2e_w025": {
+   "earnings_signal": "available",
+   "signal_demand": "entered",
+   "decision_period": 30,
+   "scenarios": {
+    "nyc242": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.0,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.8832,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S0": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.0,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S1": {
+     "theta_d": 1.0,
+     "kappa_mean": -0.712,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S2": {
+     "theta_d": 0.3,
+     "kappa_mean": -0.176,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S3": {
+     "theta_d": 0.1,
+     "kappa_mean": -1.7755,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30_sb": {
+     "theta_d": 0.435275,
+     "kappa_mean": 0.4441,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.176376,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    },
+    "nyc242_sb": {
+     "theta_d": 0.544094,
+     "kappa_mean": -0.1005,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.720471,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    },
+    "S1m525": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1m525r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1m525r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1m525r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1c05r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1c025r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1r1f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 1 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r1f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 1 with 48 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r2f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 2 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r2f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 2 with 48 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r3f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 3 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r3f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 3 with 48 vehicles (kappa 1.6032 unchanged)"
+    }
+   },
+   "signal_unmet_weight": 0.25
+  },
+  "sd_v2e_w025_bdB": {
+   "earnings_signal": "available",
+   "signal_demand": "entered",
+   "decision_period": 30,
+   "scenarios": {
+    "nyc242": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.3,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "nyc30": {
+     "theta_d": 0.2,
+     "kappa_mean": 0.8832,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0
+    },
+    "S0": {
+     "theta_d": 1.0,
+     "kappa_mean": 0.1287,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": 0.0,
+      "target_A_kappa_mean": 0.5
+     }
+    },
+    "S1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -0.712,
+      "target_A_kappa_mean": 0.5308
+     }
+    },
+    "S2": {
+     "theta_d": 0.3,
+     "kappa_mean": 3.6148,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -0.176,
+      "target_A_kappa_mean": 0.7785
+     }
+    },
+    "S3": {
+     "theta_d": 0.1,
+     "kappa_mean": 10.8133,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived_from": {
+      "legacy_kappa_mean": -1.7755,
+      "target_A_kappa_mean": 1.6553
+     }
+    },
+    "nyc30_sb": {
+     "theta_d": 0.435275,
+     "kappa_mean": 0.4441,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.176376,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    },
+    "nyc242_sb": {
+     "theta_d": 0.544094,
+     "kappa_mean": -0.1005,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "derived": {
+      "m": 2.0,
+      "c": 2.720471,
+      "note": "calibrated at w=0.25, p=1, s=0.75 (round 7); s-scan in artifacts/v2_runs/nyc_uw/scan_w0.25_*.csv"
+     }
+    },
+    "S1m525": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1m525r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1m525r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1m525r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.5298,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income MEAN only: profile_scale 5.0 -> 5.25 (concentration 1.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1c05r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c05r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.5 (profile_scale 5.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); kappa re-calibrated to target B on seed 0"
+    },
+    "S1c025r1": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 1, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025r2": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 2, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1c025r3": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.4537,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "reservation-income DISPERSION only: profile_concentration 1.0 -> 0.25 (profile_scale 5.0); instance seed 3, kappa from the seed-0 calibration of this distribution"
+    },
+    "S1r1f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 1 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r1f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 1 with 48 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r2f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 2 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r2f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 2 with 48 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r3f24": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 3 with 24 vehicles (kappa 1.6032 unchanged)"
+    },
+    "S1r3f48": {
+     "theta_d": 1.0,
+     "kappa_mean": 1.6032,
+     "kappa_delta": 3.7,
+     "vp_floor": 0.0,
+     "factor": "instance seed 3 with 48 vehicles (kappa 1.6032 unchanged)"
+    }
+   },
+   "signal_unmet_weight": 0.25,
+   "decision_timing": "before_dispatch"
+  }
+ },
+ "note": "Round 15: copies of sd_v2e_w025 and sd_v2e_w025_bdB plus entries for the round-15 settings of tools/signal_lib.py (S1m525*, S1c05*, S1c025*: reservation-income mean / dispersion split, kappa re-calibrated to target B on seed 0 of each distribution and reused on seeds 1-3; S1r?f24 / S1r?f48: instance with 24 / 48 vehicles, kappa 1.6032). Existing preset files are untouched. Source: /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r11/f2b_kappa.json"
+}

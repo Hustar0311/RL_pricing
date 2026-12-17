@@ -32,9 +32,13 @@ VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2
             "P1S": ("P1", "S1"), "P1.5S": ("P1.5", "S15"), "P2KS": ("P2", "K4S"),
             "P1S3": ("P1", "S13"),
             "P1.5S4": ("P1.5", "S15T4"), "P2S4": ("P2", "ST4"),
-            "P1.5SC": ("P1.5", "S15C")}   # round 14 U3: P1.5S stabilised, warm start from the CONSTANT static solution (P1 start file) instead of (b)   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
+            "P1.5SC": ("P1.5", "S15C"),
+            # round 15 task A: as P1.5SC (warm start from the constant solution, residual clip +-0.2) with the share-row actor lr multiplier 1.0 / 0.3 instead of 0.1
+            "P1.5SClr1": ("P1.5", "S15Clr1"), "P1.5SClr03": ("P1.5", "S15Clr03")}   # round 14 U3: P1.5S stabilised, warm start from the CONSTANT static solution (P1 start file) instead of (b)   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
 T2B = ("P1.5S4", "P2S4")
-STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3", "P1.5SC") + T2B
+SC_FAMILY = ("P1.5SC", "P1.5SClr1", "P1.5SClr03")   # warm start from the constant (P1) start file
+LR_OF = {"P1.5SClr1": 1.0, "P1.5SClr03": 0.3}        # share-row actor lr multiplier of the round-15 variants (all others: LR_SCALE)
+STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + SC_FAMILY + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
 R10 = bool(os.environ.get("T2_R10"))      # round 10: T3-style runs under before_dispatch with target-B kappa (preset sd_v2e_w025_bdB), names t10_*, warm starts from r10/static_B
@@ -97,8 +101,8 @@ def build(a):
         args += ["--validation_days", os.environ["T2_VAL_DAYS"]]
     if a.policy in ("P2K", "P2KS"):
         args += ["--share_groups", str(group_file(a.setting))]
-    if a.policy in ("P2S", "P1.5S", "P2KS", "P1.5SC") + T2B:
-        args += ["--share_actor_lr_scale", str(LR_SCALE), "--share_residual_clip", str(CLIP)]
+    if a.policy in ("P2S", "P1.5S", "P2KS") + SC_FAMILY + T2B:
+        args += ["--share_actor_lr_scale", str(LR_OF.get(a.policy, LR_SCALE)), "--share_residual_clip", str(CLIP)]
     if a.policy == "P1S":
         args += ["--kappa_lr", "0.001"]
     if a.policy == "P1S3":
@@ -111,7 +115,7 @@ def build(a):
         args += ["--share_noise_scale", str(NOISE_SCALE)]
     if a.start == "warm":
         if t3:
-            cls = "P0" if share_policy == "P0" else ("P1" if (share_policy == "P1" or a.policy == "P1.5SC") else "b")
+            cls = "P0" if share_policy == "P0" else ("P1" if (share_policy == "P1" or a.policy in SC_FAMILY) else "b")
             sfile = WORK / "artifacts" / "v2_runs" / (os.environ.get("T2_R10_START", "r10/static_B") if R10 else "t3_static") / "{}_start_{}.json".format(NYC[a.setting]["cell"] if a.setting in NYC else "{}_{}".format(a.setting, market), cls)
             args += ["--residual_start", str(sfile), "--residual_zero_init"]
             if share_policy == "P1":
