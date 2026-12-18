@@ -209,7 +209,8 @@ def main():
 
 def rl_paths(lines, prefix):
     os.environ.update(T2_R10="1", T2_PFX=prefix, T2_R10_START="r10/proto2", T2_VAL_DAYS="8")
-    import t2_run as R
+    import importlib, t2_run as R
+    importlib.reload(R)   # PFX / R10 are read from the environment at import time: a second prefix in the same process needs a reload
     out = {}
     for ln in lines:
         _, st, mk, pol, seed = ln

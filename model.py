@@ -14,6 +14,48 @@ def print_summary(model):
     print('Total: ' + str(tot))
 
 """TD3 MLP"""
+
+# Round 16: day-clock encoding of the learned time input (n <= 0 branch).  "legacy" = the original torch.nn.Embedding(max_len, dim)
+# (one free N(0,1) row per minute), byte-identical to earlier runs.  "sincos"/"onehot4" feed a FIXED clock feature (sin/cos of the minute of day, or the
+# 6-hour block one-hot) through one bias-free linear map to the first-layer width; output shape (B, 1, dim) is the same as the Embedding's.
+CLOCK_ENCODING = "legacy"
+CLOCK_ENCODINGS = ("legacy", "sincos", "onehot4")
+DAY = 1440
+
+
+def set_clock_encoding(mode: str) -> None:
+    global CLOCK_ENCODING
+    if mode not in CLOCK_ENCODINGS:
+        raise ValueError("clock_encoding must be one of {}".format(CLOCK_ENCODINGS))
+    CLOCK_ENCODING = mode
+
+
+def clock_table(mode: str) -> torch.Tensor:
+    m = torch.arange(DAY, dtype=torch.float32)
+    if mode == "sincos":
+        return torch.stack([torch.sin(2 * np.pi * m / DAY), torch.cos(2 * np.pi * m / DAY)], 1)
+    if mode == "onehot4":
+        return torch.nn.functional.one_hot((m // (DAY // 4)).long(), 4).float()
+    raise ValueError(mode)
+
+
+class ClockEmbedding(torch.nn.Module):
+    def __init__(self, mode: str, dim: int) -> None:
+        super(ClockEmbedding, self).__init__()
+        table = clock_table(mode)
+        self.register_buffer('table', table)
+        self.proj = torch.nn.Linear(table.shape[1], dim, bias=False)
+
+    def forward(self, t: torch.Tensor) -> torch.Tensor:
+        return self.proj(self.table[t.long() % DAY])
+
+
+def make_time_embedding(max_len: int, dim: int) -> torch.nn.Module:
+    if CLOCK_ENCODING == "legacy":
+        return torch.nn.Embedding(max_len, dim)
+    return ClockEmbedding(CLOCK_ENCODING, dim)
+
+
 class ActorMLP(torch.nn.Module):
     def __init__(
             self,
@@ -40,7 +82,7 @@ class ActorMLP(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -110,8 +152,8 @@ class TwinCriticMLP(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
-            self.positional_embedding2 = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
+            self.positional_embedding2 = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -206,7 +248,7 @@ class ActorCNN(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -304,7 +346,7 @@ class TwinCriticCNN(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -424,10 +466,10 @@ class ProbActorMLP(torch.nn.Module):
         self.max_len = max_len
 
         # Positional encoding
-        # self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+        # self.positional_embedding = make_time_embedding(max_len, shapes[1])
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -485,7 +527,7 @@ class CriticMLP(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -558,7 +600,7 @@ class ProbActorCNN(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -635,7 +677,7 @@ class CriticCNN(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -718,8 +760,8 @@ class SACCriticMLP(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
-            self.positional_embedding2 = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
+            self.positional_embedding2 = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)
@@ -837,7 +879,7 @@ class SACCriticCNN(torch.nn.Module):
         # Positional encoding
         self.n = n
         if n <= 0:
-            self.positional_embedding = torch.nn.Embedding(max_len, shapes[1])
+            self.positional_embedding = make_time_embedding(max_len, shapes[1])
         else:
             pe = torch.zeros(max_len, n)
             position = torch.arange(0, max_len).unsqueeze(1)

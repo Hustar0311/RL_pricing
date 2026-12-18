@@ -34,10 +34,13 @@ VARIANTS = {"P0": ("P0", ""), "P1": ("P1", ""), "P1.5": ("P1.5", ""), "P2": ("P2
             "P1.5S4": ("P1.5", "S15T4"), "P2S4": ("P2", "ST4"),
             "P1.5SC": ("P1.5", "S15C"),
             # round 15 task A: as P1.5SC (warm start from the constant solution, residual clip +-0.2) with the share-row actor lr multiplier 1.0 / 0.3 instead of 0.1
-            "P1.5SClr1": ("P1.5", "S15Clr1"), "P1.5SClr03": ("P1.5", "S15Clr03")}   # round 14 U3: P1.5S stabilised, warm start from the CONSTANT static solution (P1 start file) instead of (b)   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
+            "P1.5SClr1": ("P1.5", "S15Clr1"), "P1.5SClr03": ("P1.5", "S15Clr03"),
+            # round 16: as P1.5SClr03 (share-row lr x 0.3, constant-solution warm start) with a fixed day-clock input instead of the learned per-minute embedding
+            "P1.5SC_sincos": ("P1.5", "S15Cclksin"), "P1.5SC_onehot4": ("P1.5", "S15Cclkoh4")}   # round 14 U3: P1.5S stabilised, warm start from the CONSTANT static solution (P1 start file) instead of (b)   # T2b: stabilised, warm start from the 4-period static optimum (price and share by period)   # P1S3: P1S with kappa_lr 0.0003 (after the kappa drift of P1S, user decision 2026-12-09)
 T2B = ("P1.5S4", "P2S4")
-SC_FAMILY = ("P1.5SC", "P1.5SClr1", "P1.5SClr03")   # warm start from the constant (P1) start file
-LR_OF = {"P1.5SClr1": 1.0, "P1.5SClr03": 0.3}        # share-row actor lr multiplier of the round-15 variants (all others: LR_SCALE)
+SC_FAMILY = ("P1.5SC", "P1.5SClr1", "P1.5SClr03", "P1.5SC_sincos", "P1.5SC_onehot4")   # warm start from the constant (P1) start file
+LR_OF = {"P1.5SClr1": 1.0, "P1.5SClr03": 0.3, "P1.5SC_sincos": 0.3, "P1.5SC_onehot4": 0.3}
+CLOCK_OF = {"P1.5SC_sincos": "sincos", "P1.5SC_onehot4": "onehot4"}   # round 16 --clock_encoding        # share-row actor lr multiplier of the round-15 variants (all others: LR_SCALE)
 STAB = ("P1S", "P1.5S", "P2KS", "P2S", "P1S3") + SC_FAMILY + T2B
 W025 = dict(preset="sd_v2e_w025", file="configs/driver_model_v2e_w025.json", t1="artifacts/v2_runs/r7_gradient/t1_w0p25")
 K_GROUPS = 4
@@ -103,6 +106,8 @@ def build(a):
         args += ["--share_groups", str(group_file(a.setting))]
     if a.policy in ("P2S", "P1.5S", "P2KS") + SC_FAMILY + T2B:
         args += ["--share_actor_lr_scale", str(LR_OF.get(a.policy, LR_SCALE)), "--share_residual_clip", str(CLIP)]
+    if a.policy in CLOCK_OF:
+        args += ["--clock_encoding", CLOCK_OF[a.policy]]
     if a.policy == "P1S":
         args += ["--kappa_lr", "0.001"]
     if a.policy == "P1S3":

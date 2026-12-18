@@ -1,0 +1,6 @@
+t3 S1 M2 P1.5SC_sincos 1
+t3 S1 M2 P1.5SC_sincos 2
+t3 S1 M2 P1.5SC_sincos 3
+t3 S1 M2 P1.5SC_onehot4 1
+t3 S1 M2 P1.5SC_onehot4 2
+t3 S1 M2 P1.5SC_onehot4 3

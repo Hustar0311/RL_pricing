@@ -454,6 +454,8 @@ def get_arguments(argv):
                         help='share mode: multiply the exploration noise on the share dims by X (1 = unchanged)')
     parser.add_argument('--share_actor_lr_scale', type=float, default=1.0,
                         help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
+    parser.add_argument('--clock_encoding', choices=['legacy', 'sincos', 'onehot4'], default='legacy',
+                        help='round 16: time input of the actors/critics when -pe 0. legacy = learned per-minute embedding (unchanged); sincos = sin/cos of the minute of day; onehot4 = 6-hour block one-hot (both through one linear map)')
     parser.add_argument('--log_action_stats', action='store_true', default=False,
                         help='share mode training: write per-epoch executed price / share statistics by zone to action_stats.jsonl')
     parser.add_argument('--crn_test', action='store_true', default=False,
@@ -541,6 +543,8 @@ if __name__ == '__main__':
 
     # loading arguments
     args = get_arguments(sys.argv[1:])
+    import model as _model_mod
+    _model_mod.set_clock_encoding(args.clock_encoding)   # round 16 (default legacy = unchanged)
     is_train_mode = args.mode in ['all', 'train']
 
     if args.deterministic:
@@ -564,6 +568,8 @@ if __name__ == '__main__':
     settings_tag = args.pricing_alg + permutation_tag + constraint_tag + auto_tag + forget_tag + "_" +args.searching + "_" +\
                    str(args.policy_delay) +"_"+str(args.position_encode) + "_" + args.name
     settings_tag += bounded_rationality_tag(args)
+    if args.clock_encoding != 'legacy':
+        settings_tag += '_clk' + args.clock_encoding
     if args.action_mode == 'share':
         settings_tag += '_share{}_ts{}_f{}'.format(args.share_policy.replace('.', 'p'), args.share_period, args.frequency)
         if args.residual_start:
