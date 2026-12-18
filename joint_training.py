@@ -271,10 +271,10 @@ def crn_evaluate(env, controller, train_rates, test_rates, args):
     scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
                                   train_rates, test_rates, ev.TEST_SEEDS[:int(getattr(args, 'crn_days', 20))], test_days,
                                   full_horizon=getattr(args, 'eval_full_horizon', False), **shock)
-    keys = ("profit", "orders", "driver_hourly", "mean_active", "take_rate", "low_supply_minutes", "mean_price", "mean_share")
+    keys = ("profit", "orders", "driver_hourly", "mean_active", "take_rate", "low_supply_minutes", "mean_price", "mean_share", "driver_income", "consumer_surplus", "revenue", "online_vehicle_hours")   # round 17: last four added (additive)
     out = dict(epoch=int(epoch), seeds=list(ev.TEST_SEEDS[:int(getattr(args, 'crn_days', 20))]), profits=[float(m["profit"]) for m in scores],
                **{k: [float(m[k]) for m in scores] for k in keys if all(k in m for m in scores)},
-               **{k: [list(m[k]) for m in scores] for k in ("share_period", "price_period") if all(k in m for m in scores)})
+               **{k: [list(m[k]) for m in scores] for k in ("share_period", "price_period", "price_zone_period") if all(k in m for m in scores)})
     path = Path(args.store_res_folder) / "crn_test_epoch{}{}.json".format(epoch, suffix)
     path.write_text(json.dumps(out, indent=1))
     return out

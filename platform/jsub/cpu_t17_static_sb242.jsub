@@ -1,0 +1,15 @@
+#!/bin/bash
+#JSUB -J cpu_t17_static_sb242
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t17_static_sb242.%J.out
+#JSUB -e cpu_t17_static_sb242.%J.err
+# Static search protocol v2 on nyc242_sb (cell sb_M2): about 357 core-h, 6-7.5 h on 60 cores, then the near-optimal-s scan (90 test-day runs, about 5 min).  Re-submitting the same script resumes from the cache file.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r10/proto2_nyc
+python platform/check_env.py || true
+free -g | head -2
+python tools/r10_proto.py --nyc sb --out ../artifacts/v2_runs/r10/proto2_nyc --cache ../artifacts/v2_runs/r10/proto2_nyc/sb_cache.json --workers 60
+python tools/r14_u1.py near --nyc sb --out ../artifacts/v2_runs/r10/proto2_nyc --workers 60

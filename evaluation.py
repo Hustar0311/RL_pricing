@@ -137,6 +137,7 @@ def simulate(env, policy, rates, seed, matcher, minutes=None, warmup_rates=None,
             entered=float(np.sum(actual)),
             switch_on=st["driver_switch_online_count"], switch_off=st["driver_switch_offline_count"],
             omega=env.avg_profit, reference=env.reference_income,
+            price_zone=np.asarray(a.price, dtype=np.float32),   # round 17: per-zone price of the minute (only used by --crn_zone_detail)
             price_mean=float(a.price.mean()), share_mean=float(a.share.mean()) if a.share is not None else DELTA,
             pay_per_order=(au["driver_payment_total"] / res[2]) if res[2] > 0 else np.nan,
             fare_per_order=(res[0] / res[2]) if res[2] > 0 else np.nan,
@@ -315,5 +316,7 @@ def policy_day_scores(controller, args, td, tt, vp, train_rates, test_rates, see
         sm = summarize(records, len(vp)); T = len(records); idx = np.arange(T) * 4 // T   # round 14: mean share / price of the 4 equal parts of the scored horizon (shape of a learned time-of-day policy)
         sm["share_period"] = [float(np.mean([r["share_mean"] for r, i in zip(records, idx) if i == k])) for k in range(4)]
         sm["price_period"] = [float(np.mean([r["price_mean"] for r, i in zip(records, idx) if i == k])) for k in range(4)]
+        if getattr(args, "crn_zone_detail", False):   # round 17 (NYC): mean price of every zone in each of the 4 equal parts of the horizon
+            sm["price_zone_period"] = [np.mean([r["price_zone"] for r, i in zip(records, idx) if i == k], axis=0).astype(float).tolist() for k in range(4)]
         scores.append(sm)
     return scores

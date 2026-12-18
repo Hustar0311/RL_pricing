@@ -95,6 +95,7 @@ def build(a):
     if t3 and R10:
         args += ["--driver_decision_timing", "before_dispatch"]
     if a.setting in NYC:
+        args += ["--crn_zone_detail"]   # round 17: zone-level price of the frozen policy in the CRN test files
         # whole 2880-minute horizon scoring (as the static references), 10 CRN test days; full checkpoints (they hold the replay) every 10 epochs; validation every 20 epochs (T2_VAL_EVERY overrides)
         args += ["--eval_full_horizon", "--crn_days", "10", "--checkpoint_every", os.environ.get("T2_CKPT_EVERY", "10")]
         args[args.index("--val_every") + 1] = os.environ.get("T2_VAL_EVERY", "20")

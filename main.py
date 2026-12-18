@@ -456,6 +456,8 @@ def get_arguments(argv):
                         help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
     parser.add_argument('--clock_encoding', choices=['legacy', 'sincos', 'onehot4'], default='legacy',
                         help='round 16: time input of the actors/critics when -pe 0. legacy = learned per-minute embedding (unchanged); sincos = sin/cos of the minute of day; onehot4 = 6-hour block one-hot (both through one linear map)')
+    parser.add_argument('--crn_zone_detail', action='store_true', default=False,
+                        help='round 17, with --crn_test: also write the mean price of every zone in each quarter of the horizon (price_zone_period)')
     parser.add_argument('--log_action_stats', action='store_true', default=False,
                         help='share mode training: write per-epoch executed price / share statistics by zone to action_stats.jsonl')
     parser.add_argument('--crn_test', action='store_true', default=False,
