@@ -4,7 +4,7 @@
 #   B = NYC data (about 9 GB):            only after you confirm the data boundary (FIRST_RUN.md section 2)
 # Never included: data_external/ (D1), artifacts/nyc_driver_params/csv, results/, checkpoints, .venv, RL文档数据库.
 set -euo pipefail
-WORK=/home/hustar/Documents/Projects/RL_Pricing
+WORK=/home/hustar/Projects/RL_Pricing
 cd "$WORK/RL_pricing_modified"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || { echo "tracked files are modified: commit first (the archive is made from HEAD)"; exit 1; }
 git rev-parse HEAD > /dev/null

@@ -404,5 +404,5 @@
    "decision_timing": "before_dispatch"
   }
  },
- "note": "Round 15: copies of sd_v2e_w025 and sd_v2e_w025_bdB plus entries for the round-15 settings of tools/signal_lib.py (S1m525*, S1c05*, S1c025*: reservation-income mean / dispersion split, kappa re-calibrated to target B on seed 0 of each distribution and reused on seeds 1-3; S1r?f24 / S1r?f48: instance with 24 / 48 vehicles, kappa 1.6032). Existing preset files are untouched. Source: /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r11/f2b_kappa.json"
+ "note": "Round 15: copies of sd_v2e_w025 and sd_v2e_w025_bdB plus entries for the round-15 settings of tools/signal_lib.py (S1m525*, S1c05*, S1c025*: reservation-income mean / dispersion split, kappa re-calibrated to target B on seed 0 of each distribution and reused on seeds 1-3; S1r?f24 / S1r?f48: instance with 24 / 48 vehicles, kappa 1.6032). Existing preset files are untouched. Source: /home/hustar/Projects/RL_Pricing/artifacts/v2_runs/r11/f2b_kappa.json"
 }

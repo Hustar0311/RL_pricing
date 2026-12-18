@@ -22,7 +22,7 @@ import t1_static as T1  # noqa: E402
 
 OUT = L.WORK / "artifacts" / "v2_runs" / "t2"
 PRESET = L.WORK / "artifacts" / "nyc_driver_params" / "driver_model_v2e_draft.json"
-RES = {"S0": "grid_small_dynamic_4_4", "S1": "_home_hustar_Documents_Projects_RL_Pricing_scenarios_supply_binding"}
+RES = {"S0": "grid_small_dynamic_4_4", "S1": "_home_hustar_Projects_RL_Pricing_scenarios_supply_binding"}
 
 
 def _val(args):

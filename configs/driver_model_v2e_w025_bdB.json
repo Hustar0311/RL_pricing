@@ -1,7 +1,7 @@
 {
  "status": "v2_round10_before_dispatch_targetB",
  "date": "2026-12-08",
- "note": "Round 10: sd_v2e_w025 + driver_decision_timing = before_dispatch; kappa_mean calibrated to target B (V0 = M0 online fleet under before_dispatch at p=1, s=0.75). NYC entries: replaced by target-B values only where calibrated (see artifacts/v2_runs/r10/kappa_B.json), otherwise equal to target A. Source /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r10/kappa_B.json",
+ "note": "Round 10: sd_v2e_w025 + driver_decision_timing = before_dispatch; kappa_mean calibrated to target B (V0 = M0 online fleet under before_dispatch at p=1, s=0.75). NYC entries: replaced by target-B values only where calibrated (see artifacts/v2_runs/r10/kappa_B.json), otherwise equal to target A. Source /home/hustar/Projects/RL_Pricing/artifacts/v2_runs/r10/kappa_B.json",
  "presets": {
   "sd_v2e_w025_bdB": {
    "earnings_signal": "available",

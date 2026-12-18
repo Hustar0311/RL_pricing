@@ -1,7 +1,7 @@
 {
  "status": "v2_round14_single_factor",
  "date": "2026-12-17",
- "note": "Round 14: copies of sd_v2e_w025 and sd_v2e_w025_bdB plus entries for the single-factor settings of tools/signal_lib.py (S1t05/S1t03/S1t01: theta_d changes, kappa re-calibrated to target B; S1f24/S1f48: fleet size, kappa 1.6032; S1r1-3: scenario instance, kappa 1.6032; S1r?t01: theta_d 0.1 with the benchmark-instance kappa). Existing preset files are untouched. Source: /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r11/f2_kappa.json",
+ "note": "Round 14: copies of sd_v2e_w025 and sd_v2e_w025_bdB plus entries for the single-factor settings of tools/signal_lib.py (S1t05/S1t03/S1t01: theta_d changes, kappa re-calibrated to target B; S1f24/S1f48: fleet size, kappa 1.6032; S1r1-3: scenario instance, kappa 1.6032; S1r?t01: theta_d 0.1 with the benchmark-instance kappa). Existing preset files are untouched. Source: /home/hustar/Projects/RL_Pricing/artifacts/v2_runs/r11/f2_kappa.json",
  "presets": {
   "sd_v2e_w025": {
    "earnings_signal": "available",

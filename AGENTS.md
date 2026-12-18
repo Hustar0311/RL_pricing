@@ -2,7 +2,7 @@
 
 ## Current role
 
-/home/hustar/Documents/Projects/RL_Pricing/RL_pricing_modified is the active worktree for the bounded-rationality extension.
+/home/hustar/Projects/RL_Pricing/RL_pricing_modified is the active worktree for the bounded-rationality extension.
 
 Use this worktree for:
 
@@ -19,20 +19,20 @@ Do not write new work into the legacy /legacy/Modified directory.
 - Active branch: v2/decoupled-share-scalable (from revert/pre-claude 6de98fa; V2 share mode, see RL文档数据库/20-模型). The older codex/joint-price-compensation stack is preserved.
 - The joint-pay-contract, joint-pay-td3, joint-pay-training and joint-pay-interfaces branches are the preceding review stages; preserve them until the user decides how to merge the PR stack.
 - Pre-review local history is retained on br-modified.
-- Shared bare repository: /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_worktrees.git
-- Baseline counterpart: /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_baseline
-- Tooling repository: /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_tools
-- Maintained documentation: /home/hustar/Documents/Projects/RL_Pricing/RL文档数据库
+- Shared bare repository: /home/hustar/Projects/RL_Pricing/RL_pricing_worktrees.git
+- Baseline counterpart: /home/hustar/Projects/RL_Pricing/RL_pricing_baseline
+- Tooling repository: /home/hustar/Projects/RL_Pricing/RL_pricing_tools
+- Maintained documentation: /home/hustar/Projects/RL_Pricing/RL文档数据库
 
 ## Hard boundaries
 
-1. Do not modify /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_baseline from this worktree.
+1. Do not modify /home/hustar/Projects/RL_Pricing/RL_pricing_baseline from this worktree.
 2. Do not write to old /legacy/Origin or /legacy/Modified.
 3. Do not commit generated outputs: results/, runs/, logs/, model weights, .csv, .npy, .npz, .pkl, .pt, .pth, .pyc, .log.
 4. Keep training and testing outputs ignored by Git.
 5. In paper-facing text use bounded-rationality extension, bounded-rationality model, or BR.
-6. Put maintained project documentation in /home/hustar/Documents/Projects/RL_Pricing/RL文档数据库, not in this worktree.
-7. All new source, experiments, exports, and temporary files must stay under /home/hustar/Documents/Projects/RL_Pricing. Never recreate the project outside this workspace. Use /home/hustar/Documents/Projects/RL_Pricing/tmp for TEMP/TMP/TMPDIR. Installed tools may reside elsewhere.
+6. Put maintained project documentation in /home/hustar/Projects/RL_Pricing/RL文档数据库, not in this worktree.
+7. All new source, experiments, exports, and temporary files must stay under /home/hustar/Projects/RL_Pricing. Never recreate the project outside this workspace. Use /home/hustar/Projects/RL_Pricing/tmp for TEMP/TMP/TMPDIR. Installed tools may reside elsewhere.
 8. Keep upstream input arrays under grid_small_static/4/4 and grid_small_dynamic/4/4 versioned. The independent UI source remains in RL_pricing_tools; this worktree owns its simulator trace interfaces.
 
 ## Current bounded rationality model
@@ -48,7 +48,7 @@ Optional TD3 joint control is enabled with `--action_mode joint`; the default re
 
 ## Algorithm validation commands
 
-    cd /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_modified
+    cd /home/hustar/Projects/RL_Pricing/RL_pricing_modified
 
     conda run -n rl_pricing_py38 python -m py_compile `
       main.py runner.py sim.py center.py model.py pricer.py `

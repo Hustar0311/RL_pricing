@@ -16,7 +16,7 @@
 先确认代码已提交并推送（打包取自 `HEAD`，不含 `.git`、结果文件和检查点）。
 
 ```bash
-cd /home/hustar/Documents/Projects/RL_Pricing/RL_pricing_modified
+cd /home/hustar/Projects/RL_Pricing/RL_pricing_modified
 git status --short | grep -v '^??' ; git log --oneline -1
 bash platform/pack_upload.sh
 ```
@@ -45,7 +45,7 @@ D1 只在本机用于估计司机停工模型，估计出的数值写在 `driver
 在 Moderina 上执行（`sftp` 会一次传完，断线可重来）：
 
 ```bash
-cd /home/hustar/Documents/Projects/RL_Pricing/tmp/upload
+cd /home/hustar/Projects/RL_Pricing/tmp/upload
 sftp chd-hpc <<'EOF'
 cd rlp
 put A/rlp_code.tar.gz
@@ -134,7 +134,7 @@ tail -f timing_cpu.<作业号>.out
 ## 5. 阶段 B：NYC 数据（A 全部通过、数据边界确认之后）
 
 ```bash
-cd /home/hustar/Documents/Projects/RL_Pricing
+cd /home/hustar/Projects/RL_Pricing
 sftp chd-hpc <<'EOF'
 cd rlp
 mkdir RL_pricing_baseline

@@ -1,7 +1,7 @@
 {
  "status": "v2_round9_before_dispatch_draft",
  "date": "2026-12-08",
- "note": "Round 9: sd_v2e_w025 with driver_decision_timing = before_dispatch; kappa_mean re-calibrated (target unchanged: V0 online fleet at p=1, s=0.75). NYC entries come from kappa_bd_nyc.json (nyc242 changed to 0.3, the others unchanged). Source: /home/hustar/Documents/Projects/RL_Pricing/artifacts/v2_runs/r9_gate/kappa_bd.json",
+ "note": "Round 9: sd_v2e_w025 with driver_decision_timing = before_dispatch; kappa_mean re-calibrated (target unchanged: V0 online fleet at p=1, s=0.75). NYC entries come from kappa_bd_nyc.json (nyc242 changed to 0.3, the others unchanged). Source: /home/hustar/Projects/RL_Pricing/artifacts/v2_runs/r9_gate/kappa_bd.json",
  "presets": {
   "sd_v2e_w025_bd": {
    "earnings_signal": "available",
