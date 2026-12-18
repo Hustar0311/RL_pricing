@@ -51,7 +51,7 @@ def main():
         "Gate (resource only, constant warm starts from artifacts/v2_runs/r17/gate_start): nyc30_sb P0, nyc30_sb P1S3, nyc242_sb P1S3, 12 epochs each, one validation (8 days) at epoch 12.")
     # ---- C: nyc30_sb RL, three cards (card k: P0 seed k, then P1S3 seed k)
     man = P / "manifests"
-    common = "export T2_PFX=t17 T2_R10_START=r10/proto2_nyc T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=10 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2\nhostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2\npython platform/check_env.py || true\n"
+    common = "export T2_PFX=t17 T2_R10_START=r10/proto2_nyc T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=5 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2\nhostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2\npython platform/check_env.py || true\n"
     for k in (1, 2, 3):
         write(man / ("t17_c_s%d.txt" % k), "t3 N30 M2 P0 %d\nt3 N30 M2 P1S3 %d\n" % (k, k))
         gpu("gpu_t17_c_s%d" % k, common + "python platform/job_packer.py --manifest platform/manifests/t17_c_s%d.txt --device cuda\n" % k,

@@ -67,9 +67,9 @@ def static_part(sd):
 
 
 def rl_paths(lines):
-    os.environ.update(T2_R10="1", T2_PFX="t17", T2_R10_START="r10/proto2_nyc", T2_VAL_DAYS="8", T2_VAL_EVERY="5")
-    T.rl_paths([], "t17")   # reloads t2_run with the environment above
-    import t2_run as R, subprocess
+    os.environ.update(T2_R10="1", T2_PFX="t17", T2_R10_START="r10/proto2_nyc", T2_VAL_DAYS="8", T2_VAL_EVERY="5", T2_CKPT_EVERY="5")
+    import importlib, t2_run as R, subprocess
+    importlib.reload(R)   # PFX / R10 / start dir are read from the environment at import time
     out = {}
     for _, st, mk, pol, seed in lines:
         name, args = R.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=int(seed), epochs=100, passenger_model="M2", w=0.25, t3=True, market=mk))

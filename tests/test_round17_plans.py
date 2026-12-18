@@ -34,3 +34,11 @@ def test_plan_files_exist():
     assert [j["name"] for j in jobs] == ["gate_N30_M2_P0", "gate_N30_M2_P1S3", "gate_N242_M2_P1S3"]
     for k in (1, 2, 3):
         assert (ROOT / ("platform/manifests/t17_c_s%d.txt" % k)).read_text().split("\n")[:2] == ["t3 N30 M2 P0 %d" % k, "t3 N30 M2 P1S3 %d" % k]
+
+
+def test_c_ckpt_every_divides_val_every():
+    import re
+    for k in (1, 2, 3):
+        t = open("platform/jsub/gpu_t17_c_s%d.jsub" % k).read()
+        v = int(re.search(r"T2_VAL_EVERY=(\d+)", t).group(1)); c = int(re.search(r"T2_CKPT_EVERY=(\d+)", t).group(1))
+        assert c == 1 or v % c == 0
