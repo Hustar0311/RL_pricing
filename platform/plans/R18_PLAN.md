@@ -45,4 +45,21 @@
 
 ## 5. 平台清理（只列清单，不删）
 
-已请 FIRST_RUN（fork）会话做只读盘点（du / ls，不删除）：nyc242_sb 门槛检查点（约 57 GB）、`~/rlp/tmp/up17`、`up18` 等 up* 目录、各取回压缩包（并标出本机 sha256 已核对的）、`timing_archive`（约 52 GB，单独列出，保留或删除由用户决定）、`~/rlp` 总占用；t17 / t17c / g17 的 results 与静态 cell 是已取回的实验证据，只列出，不标为可删。盘点结果回来后补在这里；用户确认后才由 FIRST_RUN 执行。该会话当前停在“需要用户输入”（可能是平台访问的授权提示），盘点尚未返回。
+已请 FIRST_RUN（fork）会话做只读盘点（du / ls，不删除）：nyc242_sb 门槛检查点（约 57 GB）、`~/rlp/tmp/up17`、`up18` 等 up* 目录、各取回压缩包（并标出本机 sha256 已核对的）、`timing_archive`（约 52 GB，单独列出，保留或删除由用户决定）、`~/rlp` 总占用；t17 / t17c / g17 的 results 与静态 cell 是已取回的实验证据，只列出，不标为可删。盘点结果回来后补在这里；用户确认后才由 FIRST_RUN 执行。
+
+**盘点结果（FIRST_RUN 只读，2026-12-19；`~/rlp` 共 298 GB，个人配额查不到，共享盘剩余 603 TB）**
+
+| 类别 | 项 | 大小 | 处理建议 |
+|---|---|---|---|
+| 建议可删（第二步已取消，指标与日志已取回本机） | nyc242_sb 门槛运行 g17…S13 的 models 目录（含 `joint_checkpoint_12.pt`） | 57 GB | 删 |
+| 同上 | nyc30_sb 两个门槛运行（g17 P0 / P1S3）的 models 目录 | 各 1.5 GB，共 3 GB | 删 |
+| 同上 | `tmp/up17`、`up18`（上传目录） | 各 148 MB | 删 |
+| 同上 | `tmp/retrieve_*.tgz` 中本机 sha256 已核对一致的：t14、t14b、t15、t16、g17、t17、t17c | 共约 0.13 GB | 删 |
+| 需先核对再决定 | `retrieve_t11 / t12 / t13` 压缩包（取回时未留逐一 sha256 记录）、`retrieve_t17_partial`（已被 t17 取代） | 约 0.45 GB | 本机 sha256 重新核对后再删 |
+| 用户决定 | `tmp/up14`–`up16` | 46 + 148 + 148 MB | 未在任务书中点名 |
+| 用户决定 | `tmp/install1214`（安装目录） | 3.0 GB | 未点名 |
+| 用户决定 | nyc242_sb 下更早的计时运行 `timing_nyc242_sb…` 的 `joint_checkpoint_2.pt` | 11.3 GB | 计时证据的一部分 |
+| **用户决定：保留或删除** | `~/rlp/timing_archive`（含 `logs_t2`、`results_tree`） | **52 GB** | 不动 |
+| 实验证据，不可删 | t17 的 6 个 nyc30_sb RL 运行（models 约 1.5 GB、results、runs）、静态 cell（`artifacts/v2_runs/r10/proto2_nyc/`，14 个文件）、packer 状态目录 | 约 10 GB | 保留 |
+
+“建议可删”合计约 **60.3 GB**；若再加 `tmp/up14`–`up16`、`install1214`、计时检查点，共约 75 GB；`timing_archive` 另计 52 GB。`RL_pricing_modified/results` 下 supply_binding / grid_small_dynamic_4_4 （三个目录合计约 145 GB）里还有 t11 / t12 / t14 留下的 370 MB 级检查点，不在本轮清单内，需要时另列。用户确认后才由 FIRST_RUN 执行；执行前写删除清单并核对路径。
