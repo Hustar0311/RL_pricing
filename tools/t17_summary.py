@@ -67,7 +67,7 @@ def static_part(sd):
 
 
 def rl_paths(lines):
-    os.environ.update(T2_R10="1", T2_PFX="t17", T2_R10_START="r10/proto2_nyc", T2_VAL_DAYS="8", T2_VAL_EVERY="5", T2_CKPT_EVERY="5")
+    os.environ.update(T2_R10="1", T2_PFX="t17", T2_R10_START="r10/proto2_nyc", T2_VAL_DAYS="8", T2_VAL_EVERY="10", T2_CKPT_EVERY="5")
     import importlib, t2_run as R, subprocess
     importlib.reload(R)   # PFX / R10 / start dir are read from the environment at import time
     out = {}
@@ -101,11 +101,11 @@ def rl_part(root, sres):
         pr = np.array(cr["profits"], float); ref = P0d if pol == "P0" else cd; d = diff(ref, pr)
         verdict.setdefault(pol, []).append((d, 100 * d[0] / ref.mean()))
         md.append("| %s | %d | %.0f | %d | %s | %+.2f%% | %s | %s |" % (pol, sd, pr.mean(), v["best_epoch"], T.fmt(d), 100 * d[0] / ref.mean(), np.round(np.mean(cr["price_period"], 0), 3).tolist(), np.round(np.mean(cr["share_period"], 0), 3).tolist()))
-    md += ["", "验证利润曲线（每 5 个 epoch，8 个验证日）：", "", "```"] + curves + ["```", ""]
-    md += ["### P1 − P0（同种子配对，RL 与静态两个口径）", "", "| 种子 | RL P1S3 − RL P0（95% CI） | 静态 常数 − P0（95% CI） |", "|---|---|---|"]
+    md += ["", "验证利润曲线（每 10 个 epoch，8 个验证日）：", "", "```"] + curves + ["```", ""]
+    md += ["### P1 − P0（同种子配对，RL 与静态两个口径）", "", "| 种子 | RL P1S3 − RL P0（95% CI） | 静态 常数 − P0（95% CI） | (RL 差) − (静态差)（95% CI） |", "|---|---|---|---|"]
     for sd in (1, 2, 3):
         if ("P0", sd) in run and ("P1S3", sd) in run:
-            a, b = np.array(run[("P0", sd)][0]["profits"], float), np.array(run[("P1S3", sd)][0]["profits"], float); md.append("| %d | %s | %s |" % (sd, T.fmt(diff(a, b)), T.fmt(diff(P0d, cd))))
+            a, b = np.array(run[("P0", sd)][0]["profits"], float), np.array(run[("P1S3", sd)][0]["profits"], float); md.append("| %d | %s | %s | %s |" % (sd, T.fmt(diff(a, b)), T.fmt(diff(P0d, cd)), T.fmt(diff(cd - P0d, b - a))))
     md += ["", "### RL 学到的区间价格差异（最优 epoch，10 个测试日平均；价格取各区在 4 个时段的均值）", "", "| 策略 | 种子 | 各时段区间价格标准差 | 价格最高 5 区（区号:价） | 价格最低 5 区 | 静态价格 |", "|---|---|---|---|---|---|"]
     stat_p = np.round(c["P0_price4"]["price"] if c["P0_choice"] == "price4" else c["P0_const"]["price"], 3).tolist(); stat_c = np.round(np.ravel(c["const"]["price"]), 3).tolist()
     for (pol, sd), (cr, v) in run.items():
@@ -119,11 +119,11 @@ def rl_part(root, sres):
         if rs:
             md.append("| RL %s | %s |" % (pol, " | ".join(("%.0f" if m != "driver_hourly" else "%.1f") % np.mean([np.mean(r[m]) for r in rs if m in r]) if all(m in r for r in rs) else "—" for m, _ in METRICS if m != "mean_active")))
             md.append("| 静态 %s | %s |" % (pol, " | ".join(("%.0f" if m != "driver_hourly" else "%.1f") % days(c, ref, m).mean() for m, _ in METRICS if m != "mean_active")))
-    ok = [(d[0] / P0d.mean() >= 0.01, abs(d[0]) > d[1]) for d, _ in verdict.get("P0", [])]
-    gain = float(np.mean([g for _, g in verdict.get("P0", [(None, float("nan"))])])) if verdict.get("P0") else float("nan")
-    n_ok = sum(1 for a_, b_ in ok if b_ and a_)
-    rec = "建议第二步在 nyc242_sb 上跑 RL P0 / P1S3（各 2 个种子，约 30 元）" if (gain >= 1.0 and sum(1 for (d, _) in verdict.get("P0", []) if d[0] > d[1]) >= 2) else "建议第二步只用静态口径"
-    md += ["", "**第二步判定**：RL P0 相对静态 P0 平均 %+.2f%%；3 个种子中配对 CI 不含 0 且为正的有 %d 个。规则：≥ 1%% 且 ≥ 2 个种子 → %s。" % (gain, sum(1 for (d, _) in verdict.get("P0", []) if d[0] > d[1]), rec), ""]
+    p0v = verdict.get("P0", [])
+    gain = float(np.mean([g for _, g in p0v])) if p0v else float("nan")
+    n_ok = sum(1 for d, g in p0v if d[0] > d[1] and g >= 1.0)   # per seed: CI above 0 and gain >= 1%
+    rec = "建议第二步在 nyc242_sb 上跑 RL P0 / P1S3（各 2 个种子，约 30 元）" if n_ok >= 2 else "建议第二步只用静态口径"
+    md += ["", "**第二步判定**：RL P0 相对静态 P0 各种子 %s；平均 %+.2f%%。规则：每个种子相对增益 ≥ 1%% 且配对 CI 排除 0，至少 2/3 个种子满足（当前 %d 个）→ %s。" % ("、".join("%+.2f%%" % g for _, g in p0v), gain, n_ok, rec), ""]
     return md, rec
 
 

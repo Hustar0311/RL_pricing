@@ -8,7 +8,7 @@
 # nyc30_sb RL seed 3: P0 (price only, s = 0.75) then P1S3 (price + one city-wide share), 100 epochs each, one after the other on ONE card (re-submitting resumes from the newest checkpoint).  Needs artifacts/v2_runs/r10/proto2_nyc/sb30_M2_start_{P0,P1}.json from cpu_t17_static_sb30.
 export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
 source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
-export T2_PFX=t17 T2_R10_START=r10/proto2_nyc T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=5 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+export T2_PFX=t17 T2_R10_START=r10/proto2_nyc T2_VAL_DAYS=8 T2_VAL_EVERY=10 T2_CKPT_EVERY=5 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
 hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2
 python platform/check_env.py || true
 python platform/job_packer.py --manifest platform/manifests/t17_c_s3.txt --device cuda
