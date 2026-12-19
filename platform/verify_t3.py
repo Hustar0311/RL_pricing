@@ -59,7 +59,7 @@ def run_paths(root, ln):
     root = Path(root).resolve()
     R = _t2_run(root)
     _, st, mk, pol, seed = ln
-    name, args = R.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=int(seed), epochs=100, passenger_model="M2", w=0.25, t3=True, market=mk))
+    name, args = R.build(SimpleNamespace(setting=st, policy=pol, start="warm", seed=int(seed), epochs=int(os.environ.get("T2_EPOCHS", "100")), passenger_model="M2", w=0.25, t3=True, market=mk))
     out = subprocess.run([sys.executable, str(root / "main.py")] + args + ["--dry_run"], cwd=str(root), capture_output=True, text=True,
                          env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
     try:
@@ -76,7 +76,7 @@ def _newest(models):
     return max(ks) if ks else None
 
 
-def check_line(root, ln, reg=None, epochs=100):
+def check_line(root, ln, reg=None, epochs=int(os.environ.get("T2_EPOCHS", "100"))):
     """Evidence check of one `t3 ...` line -> dict(name, status in OK/INCOMPLETE/FAIL, problems [str], notes [str], latest_checkpoint, best_epoch)."""
     root = Path(root).resolve()
     reg = registry(root) if reg is None else reg

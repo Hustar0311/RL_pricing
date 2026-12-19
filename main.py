@@ -454,6 +454,13 @@ def get_arguments(argv):
                         help='share mode: multiply the exploration noise on the share dims by X (1 = unchanged)')
     parser.add_argument('--share_actor_lr_scale', type=float, default=1.0,
                         help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
+    parser.add_argument('--validate_at_start', action='store_true', default=False,
+                        help='round 18: validate the starting policy before epoch 1 (logged as epoch 0, checkpoint joint_checkpoint_0.pt) so that it competes for the validation-selected checkpoint; off = unchanged')
+    parser.add_argument('--val_early_every', type=int, default=0,
+                        help='round 18: validate every N epochs while epoch <= --val_early_until, then every --val_every (0 = off); must divide --checkpoint_every-saved epochs (use --checkpoint_every 1)')
+    parser.add_argument('--val_early_until', type=int, default=0, help='round 18: last epoch of the early validation schedule')
+    parser.add_argument('--explore_noise_scale', type=float, default=1.0,
+                        help='round 18: multiply the Gaussian exploration noise on ALL action dims by X (the noise std is epsilon = 0.5 decaying x0.9 per epoch to 0.1; 1 = unchanged)')
     parser.add_argument('--clock_encoding', choices=['legacy', 'sincos', 'onehot4'], default='legacy',
                         help='round 16: time input of the actors/critics when -pe 0. legacy = learned per-minute embedding (unchanged); sincos = sin/cos of the minute of day; onehot4 = 6-hour block one-hot (both through one linear map)')
     parser.add_argument('--crn_zone_detail', action='store_true', default=False,
@@ -507,6 +514,8 @@ def get_arguments(argv):
         args.driver_params_used = driver_params.apply_to_args(args)
     except (ValueError, KeyError, OSError) as exc:
         parser.error(str(exc))
+    if args.val_early_every and args.checkpoint_every != 1:
+        parser.error('--val_early_every needs --checkpoint_every 1 (every validated epoch needs a checkpoint)')
     if args.checkpoint_every < 1 or (args.checkpoint_every > 1 and args.val_every % args.checkpoint_every):
         parser.error('checkpoint_every must be >= 1 and divide val_every (the validation-selected epoch needs a checkpoint)')
     if args.replay_epochs < 1:
@@ -779,6 +788,7 @@ if __name__ == '__main__':
             action_spec=getattr(args, 'action_spec', None), share_period=args.share_period,
             kappa_init=args.kappa_init, kappa_lr=args.kappa_lr)
         controller.share_noise_scale = args.share_noise_scale
+        controller.explore_noise_scale = args.explore_noise_scale
         controller.pricer.share_actor_lr_scale = args.share_actor_lr_scale
         if is_train_mode:
             start_sync = safe_cuda_synchronize(args.device)

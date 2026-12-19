@@ -121,6 +121,10 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
     validation = json.loads(validation_path.read_text()) if args.resume and validation_path.exists() else []
     if isinstance(validation, dict):   # the file stores {"history": [...], "best_epoch": e}
         validation = validation["history"]
+    if getattr(args, "validate_at_start", False) and not args.resume and val_rates is not None and not any(r["epoch"] == 0 for r in validation):
+        save_checkpoint(controller, env, args, 0)   # round 18: the starting policy competes for the validation-selected checkpoint
+        validation.append(dict(epoch=0, validation_profit=validate(env, controller, rates, val_rates, args)))
+        validation_path.write_text(json.dumps(dict(history=validation, best_epoch=max(validation, key=lambda r: r["validation_profit"])["epoch"]), indent=1))
     for epoch in range(args.resume, args.n_epochs):
         epoch_clock = time.perf_counter()
         actor_before, critic_before = _parameter_vector(controller.pricer.actor), _parameter_vector(controller.pricer.critic)
@@ -220,7 +224,8 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
         saved = every <= 1 or (epoch + 1) % every == 0 or epoch + 1 == args.n_epochs
         if saved:
             save_checkpoint(controller, env, args, epoch+1)
-        if args.val_every and val_rates is not None and (epoch + 1) % args.val_every == 0:
+        early = getattr(args, "val_early_every", 0) and epoch + 1 <= getattr(args, "val_early_until", 0) and (epoch + 1) % args.val_early_every == 0
+        if val_rates is not None and ((args.val_every and (epoch + 1) % args.val_every == 0 and not (getattr(args, "val_early_every", 0) and epoch + 1 <= getattr(args, "val_early_until", 0))) or early):
             validation.append(dict(epoch=epoch + 1, validation_profit=validate(env, controller, rates, val_rates, args)))
             best = max(validation, key=lambda r: r["validation_profit"])
             validation_path.write_text(json.dumps(dict(history=validation, best_epoch=best["epoch"]), indent=1))

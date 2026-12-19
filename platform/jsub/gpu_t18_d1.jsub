@@ -1,0 +1,14 @@
+#!/bin/bash
+#JSUB -J gpu_t18_d1
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o gpu_t18_d1.%J.out
+#JSUB -e gpu_t18_d1.%J.err
+# nyc30_sb seed 1, 30 epochs, P0 then P1S3 on one card.  D1: D0 + exploration noise x 0.25.  Warm start = sb30_M2_start_{P0,P1}.json of round 17 (artifacts/v2_runs/r10/proto2_nyc).  Re-submitting resumes from the newest checkpoint.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export T2_PFX=d18b T2_R10=1 T2_R10_START=r10/proto2_nyc T2_EPOCHS=30 T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=1 T2_EXTRA="--validate_at_start --val_early_every 2 --val_early_until 10 --explore_noise_scale 0.25" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2
+python platform/check_env.py || true
+python platform/job_packer.py --manifest platform/manifests/t18_d1.txt --device cuda

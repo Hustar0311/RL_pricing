@@ -205,7 +205,7 @@ class Platform:
                     if np.random.random() < max(self.epsilon, self.epsilon_min):
                         action = self.pricer.random_action()
                 elif self.searching == "Gaussian":
-                    noise = torch.randn_like(action) * max(self.epsilon, self.epsilon_min)
+                    noise = torch.randn_like(action) * max(self.epsilon, self.epsilon_min) * getattr(self, "explore_noise_scale", 1.0)
                     if self.auto_correlation:
                         self.noise[:-1] = self.noise[1:].clone()
                         self.noise[-1] = noise[0] / np.sqrt(10)
@@ -230,7 +230,7 @@ class Platform:
             if mode == "train":
                 if self.searching != "Gaussian":
                     raise ValueError("share mode supports Gaussian exploration only")
-                noise = torch.randn_like(action) * max(self.epsilon, self.epsilon_min)
+                noise = torch.randn_like(action) * max(self.epsilon, self.epsilon_min) * getattr(self, "explore_noise_scale", 1.0)
                 if self.auto_correlation:
                     self.noise[:-1] = self.noise[1:].clone()
                     self.noise[-1] = noise[0] / np.sqrt(10)

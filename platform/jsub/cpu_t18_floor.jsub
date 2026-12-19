@@ -1,0 +1,14 @@
+#!/bin/bash
+#JSUB -J cpu_t18_floor
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t18_floor.%J.out
+#JSUB -e cpu_t18_floor.%J.err
+# Round 18 task B: nyc30_sb, share fixed at 0.30/0.325/0.35/0.50/0.525/0.55, constant and four-period price search (protocol v2).  Re-submitting resumes from the cache file.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r18
+python platform/check_env.py || true
+free -g | head -2
+python tools/r18_floor.py --nyc sb30 --floors 0.30,0.50 --offsets 0,0.025,0.05 --out ../artifacts/v2_runs/r18 --cache ../artifacts/v2_runs/r18/sb30_floor_cache.json --workers 60

@@ -5,7 +5,7 @@
   3. export policy_best.pt and delete the full checkpoint (tools/export_policy.py)
   Exit code 0 only if the CRN file of the best epoch and policy_best.pt exist afterwards (also when it was exported by an earlier call), else 1.
   python tools/post_run.py --setting S1 --policy P2S --seed 5 [--w 0.25] | --all   (--all: every finished t2w25_* run)"""
-import argparse, json, subprocess, sys
+import argparse, json, os, subprocess, sys
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent)); sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -27,7 +27,7 @@ def last_record(name):
     return last
 
 
-def one(setting, policy, seed, w, start="warm", market=None, epochs=100):
+def one(setting, policy, seed, w, start="warm", market=None, epochs=int(os.environ.get("T2_EPOCHS", "100"))):
     """-> (ok, message).  ok only if the CRN file of the best epoch and policy_best.pt both exist afterwards (an already exported run, whose full checkpoint is gone, is ok)."""
     t3 = market is not None
     name = "{}_{}_{}_{}_seed{}".format(R.PFX, setting, market, policy, seed) if t3 else "t2w25_{}_{}_{}_seed{}".format(setting, policy, start, seed)

@@ -101,6 +101,8 @@ def build(a):
         args[args.index("--val_every") + 1] = os.environ.get("T2_VAL_EVERY", "20")
         if os.environ.get("T2_REPLAY_EPOCHS"):
             args += ["--replay_epochs", os.environ["T2_REPLAY_EPOCHS"]]
+    if os.environ.get("T2_EXTRA"):   # round 18: extra main.py arguments for diagnostic groups (space separated; the group is told apart by T2_PFX)
+        args += os.environ["T2_EXTRA"].split()
     if os.environ.get("T2_VAL_DAYS"):   # round 11: N validation days for checkpoint selection (default 3 = unchanged)
         args += ["--validation_days", os.environ["T2_VAL_DAYS"]]
     if a.policy in ("P2K", "P2KS"):
@@ -161,7 +163,7 @@ def main():
     ap.add_argument("--start", default="warm", choices=["cold", "warm"])
     ap.add_argument("--seed", type=int, default=5)
     ap.add_argument("--w", type=float, default=1.0, help="0.25: the w = 0.25 preset (sd_v2e_w025) and the T1 optimum of that preset; 1 = round-6 setting")
-    ap.add_argument("--epochs", type=int, default=100)
+    ap.add_argument("--epochs", type=int, default=int(os.environ.get("T2_EPOCHS", "100")))
     ap.add_argument("--passenger_model", default="M2")
     ap.add_argument("--t3", action="store_true", help="round 8: T3 run (name t3_<setting>_<market>_<policy>_seed<n>, sd_v2e_w025, warm start from tools/t3_static.py output)")
     ap.add_argument("--smoke", action="store_true", help="round 8 check run: 1 epoch under a separate tag (folder), never mixed with real runs")
