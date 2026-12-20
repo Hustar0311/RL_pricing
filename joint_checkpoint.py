@@ -40,6 +40,9 @@ def save_checkpoint(controller, env, args, epoch):
         "rng": {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state(),
                 "cuda": torch.cuda.get_rng_state_all() if str(args.device) == "cuda" else []},
     }
+    if getattr(args, "checkpoint_light", False):
+        # round 19: evaluation-only checkpoint (weights, optimisers, contract); no replay / environment / RNG, so it cannot resume training
+        payload.update(environment=None, replay=None, rng=None, light=True)
     folder = Path(args.store_model_folder)
     torch.save(payload, folder / ("joint_checkpoint_{}.pt".format(epoch)))
     controller.pricer.save_model(str(folder) + "/", epoch)
@@ -68,6 +71,8 @@ def load_checkpoint(controller, env, args, epoch, training=True):
     for key, value in payload["models"].items():
         if training or not key.endswith("optim"):
             getattr(controller.pricer, key).load_state_dict(value)
+    if training and payload.get("light"):
+        raise ValueError("light checkpoint (--checkpoint_light) holds no replay / environment state and cannot resume training")
     if training:
         for key, value in payload["learner"].items():
             setattr(controller.pricer, key, value)

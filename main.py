@@ -454,6 +454,8 @@ def get_arguments(argv):
                         help='share mode: multiply the exploration noise on the share dims by X (1 = unchanged)')
     parser.add_argument('--share_actor_lr_scale', type=float, default=1.0,
                         help='share mode: scale the Adam update of the share output rows of the last actor layer by X (1 = unchanged)')
+    parser.add_argument('--checkpoint_light', action='store_true', default=False,
+                        help='round 19: write evaluation-only checkpoints (no replay buffer / environment / RNG; ~MB instead of ~56 GB on nyc242_sb); such a run cannot be resumed. off = unchanged')
     parser.add_argument('--validate_at_start', action='store_true', default=False,
                         help='round 18: validate the starting policy before epoch 1 (logged as epoch 0, checkpoint joint_checkpoint_0.pt) so that it competes for the validation-selected checkpoint; off = unchanged')
     parser.add_argument('--val_early_every', type=int, default=0,
