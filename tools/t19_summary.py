@@ -13,12 +13,14 @@ import t14_summary as T  # noqa
 from t14_summary import diff, days, p0, ROOT, W, OUT  # noqa
 
 EXTRA = "--validate_at_start --explore_noise_scale 0.25 -alr 0.000003 --checkpoint_light"
-RUNS = [("d19a", "P0"), ("d19b", "P1S3")]
+RUNS = [("d19a", "P0"), ("d19b", "P1S3"), ("d19c", "P1S3")]   # d19c = d19b with kappa_lr 0.00009 (0.0003 x 0.3)
+LABEL = {"d19a": "P0", "d19b": "P1S3（kappa_lr 3e-4）", "d19c": "P1S3（kappa_lr 9e-5）"}
 THRESH = -2.0
 
 
 def paths(setting, pfx, extra, pol, start):
     import importlib, subprocess
+    os.environ["T2_KAPPA_LR"] = "0.00009" if pfx == "d19c" else "0.0003"
     os.environ.update(T2_R10="1", T2_PFX=pfx, T2_R10_START=start, T2_EPOCHS="30", T2_VAL_DAYS="8", T2_VAL_EVERY="5", T2_CKPT_EVERY="5" if setting == "N242" else "1", T2_EXTRA=extra)
     import t2_run as R
     importlib.reload(R)
@@ -52,23 +54,42 @@ def main():
             cv = curve(root, rres)
             if cv is None: notes.append("%s 未取回" % pol); continue
             hist, best = cv; v0 = hist[0]["validation_profit"]
-            curves.append("%s：" % pol + " ".join("%d:%.0f(%+.1f%%)" % (h["epoch"], h["validation_profit"], 100 * (h["validation_profit"] / v0 - 1)) for h in hist))
+            curves.append("%s：" % LABEL[pfx] + " ".join("%d:%.0f(%+.1f%%)" % (h["epoch"], h["validation_profit"], 100 * (h["validation_profit"] / v0 - 1)) for h in hist))
             for ep in sorted({30, best}):
                 cf = root / "RL_pricing_modified" / rtests / ("crn_test_epoch%d.json" % ep)
                 if not cf.exists(): notes.append("%s 第 %d 轮 CRN 文件缺失" % (pol, ep)); continue
                 cr = json.loads(cf.read_text()); pr = np.array(cr["profits"], float); rname, rd = ref[pol]; d = diff(rd, pr); pct = 100 * d[0] / rd.mean()
                 tag = "主判据" if ep == 30 else "验证最优 epoch"
-                rows.append("| %s | %s（第 %d 轮） | %.0f | %.0f | %s | %+.2f%% | %s | %s | %s |" % (pol, tag, ep, rd.mean(), pr.mean(), T.fmt(d), pct, "CI 覆盖 0" if abs(d[0]) <= d[1] else ("显著低" if d[0] < 0 else "显著高"),
+                rows.append("| %s | %s（第 %d 轮） | %.0f | %.0f | %s | %+.2f%% | %s | %s | %s |" % (LABEL[pfx], tag, ep, rd.mean(), pr.mean(), T.fmt(d), pct, "CI 覆盖 0" if abs(d[0]) <= d[1] else ("显著低" if d[0] < 0 else "显著高"),
                             np.round(np.mean(cr["price_period"], 0), 3).tolist(), np.round(np.mean(cr["share_period"], 0), 3).tolist()))
                 if ep == 30:
-                    res[pol] = pct
+                    res[pfx] = pct
                     if "price_zone_period" in cr:
-                        z = np.mean(np.array(cr["price_zone_period"], float), axis=0); zone.append("| %s | %s | %.3f |" % (pol, np.round(z.std(1), 3).tolist(), z.std()))
+                        z = np.mean(np.array(cr["price_zone_period"], float), axis=0); zone.append("| %s | %s | %.3f |" % (LABEL[pfx], np.round(z.std(1), 3).tolist(), z.std()))
         md += ["## 主结果", "", "| 策略 | 评估点 | 静态同类解利润 | RL 利润 | RL − 静态（95% CI） | 相对静态 | 是否显著 | 四时段价格 | 四时段分成 |", "|---|---|---|---|---|---|---|---|---|"] + rows + [""]
-        if len(res) == 2:
-            ok = all(v > THRESH for v in res.values())
-            md += ["**判定**：" + ("两个策略第 30 轮都在 −2%% 以内（P0 %+.2f%%，P1S3 %+.2f%%）→ 242 区上用保守更新的 RL 能守住静态解。" % (res["P0"], res["P1S3"]) if ok else
-                    "至少一个策略第 30 轮低于 −2%%（P0 %+.2f%%，P1S3 %+.2f%%）→ 242 区上即使保守更新也会偏离，不追加运行。" % (res["P0"], res["P1S3"])), ""]
+        if "d19a" in res and "d19b" in res:
+            ok = all(res[k] > THRESH for k in ("d19a", "d19b"))
+            md += ["**判定（原设计，d19a + d19b）**：" + ("两个策略第 30 轮都在 −2%% 以内（P0 %+.2f%%，P1S3 %+.2f%%）→ 242 区上用保守更新的 RL 能守住静态解。" % (res["d19a"], res["d19b"]) if ok else
+                    "至少一个策略第 30 轮低于 −2%%（P0 %+.2f%%，P1S3 %+.2f%%）→ 242 区上即使保守更新也会偏离，不追加运行。" % (res["d19a"], res["d19b"])), ""]
+        if "d19c" in res:
+            md += ["**d19c（P1S3，kappa_lr ×0.3 = 9e-5，其余同 d19b）**：第 30 轮 %+.2f%%（%s −2%%）；d19b 为 %+.2f%%。" % (res["d19c"], "在" if res["d19c"] > THRESH else "低于", res.get("d19b", float("nan"))), ""]
+        # share and validation profit at each validation point, d19b vs d19c
+        tab = {}
+        for pfx in ("d19b", "d19c"):
+            try: rres, _ = paths("N242", pfx, EXTRA, "P1S3", "r10/proto2_nyc")
+            except Exception: continue
+            cv = curve(root, rres); tl = root / "RL_pricing_modified" / rres / "train_log_30.csv"
+            if cv is None or not tl.exists(): continue
+            import csv
+            kap = {int(r_["epoch"]) + 1: float(r_["kappa"]) for r_ in csv.DictReader(open(tl))}
+            kap[0] = 0.15
+            tab[pfx] = ({h["epoch"]: h["validation_profit"] for h in cv[0]}, kap)
+        if tab:
+            md += ["## P1S3：每个验证点的分成与验证利润（d19b：kappa_lr 3e-4；d19c：9e-5）", "", "分成取训练日志里该 epoch 结束时的 `kappa`（第 0 轮为起点 0.15）。", "",
+                   "| epoch | " + " | ".join("%s 分成 | %s 验证利润（相对第 0 轮）" % (k, k) for k in tab) + " |", "|---|" + "---|---|" * len(tab)]
+            for e in range(0, 31, 5):
+                md.append("| %d | " % e + " | ".join(("%.4f | %.0f（%+.1f%%）" % (v[1].get(e, float("nan")), v[0][e], 100 * (v[0][e] / v[0][0] - 1))) if e in v[0] else "— | —" for v in tab.values()) + " |")
+            md.append("")
         md += ["## 验证利润曲线（8 个验证日，括号内为相对第 0 轮）", "", "```"] + curves + ["```", ""]
         if zone:
             md += ["## 区间价格差异（第 30 轮策略，10 个测试日平均）", "", "| 策略 | 各时段区间价格标准差 | 全体标准差 |", "|---|---|---|"] + zone + [""]

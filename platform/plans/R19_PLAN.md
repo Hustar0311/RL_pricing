@@ -69,3 +69,12 @@ nyc242_sb 上用第十八轮的 D2 设置（第 0 轮验证 + 探索噪声 ×0.2
 - 补评作业 `gpu_t19_crn30.jsub`：一张 gpu_old 卡，只评估（不训练），顺序对 d19a（P0）、d19b（P1S3）各做第 30 轮 CRN 10 天；设 `T2_DEVICE=cuda`、`T2_CRN_VERBOSE=1`（`t2_crn.py` 新增，打印 main.py 的输出和命令，便于看清原因）；结束后 `find` 列出新文件。约 2 × 0.65 h = 1.3 卡·小时，**≈ 1.1 元**；两个作业合计总费用 ≈ 9.9 + 1.1 = **11 元**，在 14 元内。
 - 需要用户确认后由 FIRST_RUN 提交；取回只需 `retrieval.py --prefix d19a`、`--prefix d19b`（取 `crn_test_epoch30.json`）。
 - **补评第一次失败（作业 166738，9 秒）与原因**：`t2_crn.py` 的 `--w` 默认 1.0，而训练用 w = 0.25，运行名里带 `W25`；不带 `--w 0.25` 时 `build()` 生成的运行名少了 `W25`，指向一个空的模型目录，`main.py` 打印 “No trained model can be found, exit!” 后以 0 退出。这也是原作业末尾那一步没写文件的原因（同一个遗漏）。修正：两个 jsub 的 `t2_crn.py` 调用都加 `--w 0.25`；补评 jsub 里的检查改为 `find`（`results/` 下的目录名以点开头，通配符匹配不到）。失败的两次调用在平台上各留下了几个空目录（名字不带 `W25`），清理清单里列出，不删除。
+
+## 8. 补充（2026-12-20）：d19c = d19b 加 kappa_lr ×0.3
+
+- 起因：核对发现 D2 的“学习率 ×0.3”只作用在 actor（`-alr 3e-6`），P1S3 的全城分成 `kappa` 用独立优化器，`kappa_lr` 仍是 0.0003，d19b 的分成从 0.15 单调降到 0.063。用户确认补跑。
+- 作业 `gpu_t19_p1k`（前缀 `d19c`，manifest `t19_p1k.txt`）：nyc242_sb，P1S3，种子 1，与 d19b 完全相同（D2、热启动 `sb_M2_start_P1.json`、30 轮、第 0/5/…/30 轮 8 天验证、`--checkpoint_light`），**唯一改动 `--kappa_lr 0.00009`**（0.0003 × 0.3）。实现：`tools/t2_run.py` 读环境变量 `T2_KAPPA_LR`（默认 0.0003，d19a/d19b 不变）；jsub 里 `export T2_KAPPA_LR=0.00009`，job_packer / post_run / 末尾 `t2_crn.py` 都继承它（`kappa_lr` 在检查点 contract 里，评分必须同值）。
+- 末尾 `t2_crn.py` 带 `--w 0.25`（第 30 轮 CRN，主判据：相对静态常数解 1,499,331 在 −2% 以内算守住）。
+- 费用：与 d19b 同量级，d19b 用了 21,153 s（5.9 h）+ 第 30 轮 CRN ≈ 0.65 h ≈ 6.5 卡·小时 ≈ **5.2 元**；慢 1.3 倍时 ≈ 6.8 元，**不超过 7 元上限**。内存同 d19b（作业 Max Memory 62 GB）。
+- 提交前核对（FIRST_RUN）：平台代码同步到包含本节的提交；没有 `d19c` 的运行目录；jsub 里 `T2_KAPPA_LR=0.00009`、`--w 0.25`、`T2_PFX=d19c`；只提交 `gpu_t19_p1k.jsub`。取回 `retrieval.py --prefix d19c`，解到 `artifacts/platform_retrieved/t19/`。
+- 汇报：`tools/t19_summary.py` 已含 d19c，输出每个验证点的分成与验证利润并与 d19b 对照。

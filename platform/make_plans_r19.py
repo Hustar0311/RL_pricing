@@ -12,7 +12,7 @@ P = ROOT / "platform"
 HEAD = "#!/bin/bash\n#JSUB -J {name}\n#JSUB -q gpu_old\n#JSUB -n 8\n#JSUB -gpgpu 1\n#JSUB -o {name}.%J.out\n#JSUB -e {name}.%J.err\n"
 PRE = 'export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use\nsource "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"\n'
 EXTRA = "--validate_at_start --explore_noise_scale 0.25 -alr 0.000003 --checkpoint_light"
-RUNS = [("p0", "d19a", "P0"), ("p1", "d19b", "P1S3")]
+RUNS = [("p0", "d19a", "P0", ""), ("p1", "d19b", "P1S3", ""), ("p1k", "d19c", "P1S3", "0.00009")]   # d19c: kappa_lr 0.0003 x 0.3 (the D2 factor applied to kappa as well)
 
 
 def write(path, text):
@@ -20,9 +20,11 @@ def write(path, text):
 
 
 def main():
-    for g, pfx, pol in RUNS:
+    for g, pfx, pol, klr in RUNS:
         write(P / "manifests" / ("t19_%s.txt" % g), "t3 N242 M2 %s 1\n" % pol)
         env = "export T2_PFX=%s T2_R10=1 T2_R10_START=r10/proto2_nyc T2_EPOCHS=30 T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=5 T2_EXTRA=\"%s\" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2\n" % (pfx, EXTRA)
+        if klr:
+            env = env.replace("OMP_NUM_THREADS=2", "T2_KAPPA_LR=%s OMP_NUM_THREADS=2" % klr, 1)
         body = (env + "hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2\npython platform/check_env.py || true\n"
                 "python platform/job_packer.py --manifest platform/manifests/t19_%s.txt --device cuda\n"
                 "# main criterion: CRN test of the epoch-30 policy (the validation-selected epoch was scored by post_run)\n"

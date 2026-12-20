@@ -114,7 +114,7 @@ def build(a):
     if a.policy == "P1S":
         args += ["--kappa_lr", "0.001"]
     if a.policy == "P1S3":
-        args += ["--kappa_lr", "0.0003"]
+        args += ["--kappa_lr", os.environ.get("T2_KAPPA_LR", "0.0003")]   # round 19: T2_KAPPA_LR overrides (kappa_lr is part of the checkpoint contract: scoring needs the same value)
     if a.policy in STAB:
         args += ["--log_action_stats"]
     if a.policy == "P2D":

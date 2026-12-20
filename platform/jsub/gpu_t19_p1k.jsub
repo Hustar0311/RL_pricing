@@ -1,0 +1,17 @@
+#!/bin/bash
+#JSUB -J gpu_t19_p1k
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o gpu_t19_p1k.%J.out
+#JSUB -e gpu_t19_p1k.%J.err
+# nyc242_sb seed 1, 30 epochs, P1S3, D2 setting (epoch-0 validation, exploration noise x 0.25, actor lr 3e-6), light checkpoints.  A crash cannot be resumed (light checkpoints): delete the d19 run folders and resubmit.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export T2_PFX=d19c T2_R10=1 T2_R10_START=r10/proto2_nyc T2_EPOCHS=30 T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=5 T2_EXTRA="--validate_at_start --explore_noise_scale 0.25 -alr 0.000003 --checkpoint_light" T2_KAPPA_LR=0.00009 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2
+python platform/check_env.py || true
+python platform/job_packer.py --manifest platform/manifests/t19_p1k.txt --device cuda
+# main criterion: CRN test of the epoch-30 policy (the validation-selected epoch was scored by post_run)
+python tools/t2_crn.py --setting N242 --policy P1S3 --start warm --seed 1 --t3 --market M2 --w 0.25 --n_epochs 30 --epochs 30
+df -h "$RLP_ROOT" | tail -1; du -sh "$RLP_ROOT"/RL_pricing_modified/models/*d19c* 2>/dev/null | tail -3
