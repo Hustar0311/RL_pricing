@@ -26,7 +26,7 @@ def main():
         body = (env + "hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3; free -g | head -2\npython platform/check_env.py || true\n"
                 "python platform/job_packer.py --manifest platform/manifests/t19_%s.txt --device cuda\n"
                 "# main criterion: CRN test of the epoch-30 policy (the validation-selected epoch was scored by post_run)\n"
-                "python tools/t2_crn.py --setting N242 --policy %s --start warm --seed 1 --t3 --market M2 --n_epochs 30 --epochs 30\n"
+                "python tools/t2_crn.py --setting N242 --policy %s --start warm --seed 1 --t3 --market M2 --w 0.25 --n_epochs 30 --epochs 30\n"
                 "df -h \"$RLP_ROOT\" | tail -1; du -sh \"$RLP_ROOT\"/RL_pricing_modified/models/*%s* 2>/dev/null | tail -3\n") % (g, pol, pfx)
         write(P / "jsub" / ("gpu_t19_%s.jsub" % g), HEAD.format(name="gpu_t19_" + g)
               + "# nyc242_sb seed 1, 30 epochs, %s, D2 setting (epoch-0 validation, exploration noise x 0.25, actor lr 3e-6), light checkpoints.  A crash cannot be resumed (light checkpoints): delete the d19 run folders and resubmit.\n" % pol + PRE + body)

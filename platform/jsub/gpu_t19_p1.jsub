@@ -13,5 +13,5 @@ hostname; date; nvidia-smi --query-gpu=name,memory.total --format=csv | head -3;
 python platform/check_env.py || true
 python platform/job_packer.py --manifest platform/manifests/t19_p1.txt --device cuda
 # main criterion: CRN test of the epoch-30 policy (the validation-selected epoch was scored by post_run)
-python tools/t2_crn.py --setting N242 --policy P1S3 --start warm --seed 1 --t3 --market M2 --n_epochs 30 --epochs 30
+python tools/t2_crn.py --setting N242 --policy P1S3 --start warm --seed 1 --t3 --market M2 --w 0.25 --n_epochs 30 --epochs 30
 df -h "$RLP_ROOT" | tail -1; du -sh "$RLP_ROOT"/RL_pricing_modified/models/*d19b* 2>/dev/null | tail -3

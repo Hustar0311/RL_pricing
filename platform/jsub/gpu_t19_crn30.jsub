@@ -13,8 +13,8 @@ hostname; date; free -g | head -2
 EX="--validate_at_start --explore_noise_scale 0.25 -alr 0.000003 --checkpoint_light"
 for pair in "d19a P0" "d19b P1S3"; do
   set -- $pair
-  ls -l "$RLP_ROOT"/RL_pricing_modified/results/*nyc242_sb/models/*$1*/*/joint_checkpoint_30.pt
-  T2_PFX=$1 T2_EXTRA="$EX" python tools/t2_crn.py --setting N242 --policy $2 --start warm --seed 1 --t3 --market M2 --n_epochs 30 --epochs 30
+  find "$RLP_ROOT"/RL_pricing_modified/results -name joint_checkpoint_30.pt -path "*$1*" -ls
+  T2_PFX=$1 T2_EXTRA="$EX" python tools/t2_crn.py --setting N242 --policy $2 --start warm --seed 1 --t3 --market M2 --w 0.25 --n_epochs 30 --epochs 30
   find "$RLP_ROOT"/RL_pricing_modified/results -name "crn_test_epoch30*.json" -path "*$1*" -ls
 done
 date
