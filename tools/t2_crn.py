@@ -32,8 +32,11 @@ def main():
     failed = []
     for ep in a.epochs:
         cmd = [sys.executable, str(R.ROOT / "main.py")] + args + ["--crn_test", "--eval_epoch", str(ep), "--eval_checkpoint", "best"] + __import__("shlex").split(a.extra)
-        rc = subprocess.run(cmd, cwd=str(R.ROOT), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        rc = subprocess.run(cmd, cwd=str(R.ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         print(name, "epoch", ep, "exit", rc.returncode, rc.stderr.decode()[-300:] if rc.returncode else "")
+        if os.environ.get("T2_CRN_VERBOSE"):   # round 19: show what main.py printed (a quiet exit 0 without a crn_test file was seen)
+            print("  stdout tail:", rc.stdout.decode()[-600:].replace("\n", " | "), "\n  stderr tail:", rc.stderr.decode()[-600:].replace("\n", " | "))
+            print("  command:", " ".join(cmd[-8:]))
         if rc.returncode:
             failed.append(ep)
     if failed:

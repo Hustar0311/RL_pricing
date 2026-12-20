@@ -61,3 +61,10 @@ nyc242_sb 上用第十八轮的 D2 设置（第 0 轮验证 + 探索噪声 ×0.2
 
 - 本机 `python tools/t19_summary.py` → `artifacts/v2_runs/r11/t19_summary.md`；写文档库第十九轮笔记、代码报告一节。
 - **平台清理**：取回并核对 sha256 之后，列出可删清单（`d19a`、`d19b` 的模型目录与中间文件、取回压缩包），**删除等你确认**；上一轮盘点出的清单仍未执行。
+
+## 7. 补充（2026-12-20）：第 30 轮 CRN 缺失与补评作业
+
+- 现象：两个作业 rc = 0，`.out` 里 `epoch 30 exit 0`，`.err` 为空，但平台上没有任何 `crn_test_epoch30*.json`（只有 post_run 写的 epoch5 / epoch0 文件）；两个运行的 `joint_checkpoint_30.pt`（65 MB）都在。作业时长（6.5 h、5.9 h）也比计划的 7.5 h 短，说明最后一步没有真正评估。
+- 代码读下来 `--eval_epoch 30` 应当加载第 30 轮并写 `crn_test_epoch30.json`；FIRST_RUN 提出的“`--eval_checkpoint best` 覆盖了文件”与代码不符，原因未确认。**一个可疑差别**：作业里最后一步的 `t2_crn.py` 没设 `T2_DEVICE`，用的是 CPU（post_run 那步由 job_packer 设了 cuda）。
+- 补评作业 `gpu_t19_crn30.jsub`：一张 gpu_old 卡，只评估（不训练），顺序对 d19a（P0）、d19b（P1S3）各做第 30 轮 CRN 10 天；设 `T2_DEVICE=cuda`、`T2_CRN_VERBOSE=1`（`t2_crn.py` 新增，打印 main.py 的输出和命令，便于看清原因）；结束后 `find` 列出新文件。约 2 × 0.65 h = 1.3 卡·小时，**≈ 1.1 元**；两个作业合计总费用 ≈ 9.9 + 1.1 = **11 元**，在 14 元内。
+- 需要用户确认后由 FIRST_RUN 提交；取回只需 `retrieval.py --prefix d19a`、`--prefix d19b`（取 `crn_test_epoch30.json`）。

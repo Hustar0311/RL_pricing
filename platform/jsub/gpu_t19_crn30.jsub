@@ -1,0 +1,20 @@
+#!/bin/bash
+#JSUB -J gpu_t19_crn30
+#JSUB -q gpu_old
+#JSUB -n 8
+#JSUB -gpgpu 1
+#JSUB -o gpu_t19_crn30.%J.out
+#JSUB -e gpu_t19_crn30.%J.err
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+# Round 19 follow-up: CRN test (10 days) of the epoch-30 checkpoints of d19a / d19b (the first run's final step wrote no crn_test_epoch30.json).  Evaluation only, no training.
+export T2_R10=1 T2_R10_START=r10/proto2_nyc T2_EPOCHS=30 T2_VAL_DAYS=8 T2_VAL_EVERY=5 T2_CKPT_EVERY=5 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 T2_CRN_VERBOSE=1 T2_DEVICE=cuda
+hostname; date; free -g | head -2
+EX="--validate_at_start --explore_noise_scale 0.25 -alr 0.000003 --checkpoint_light"
+for pair in "d19a P0" "d19b P1S3"; do
+  set -- $pair
+  ls -l "$RLP_ROOT"/RL_pricing_modified/results/*nyc242_sb/models/*$1*/*/joint_checkpoint_30.pt
+  T2_PFX=$1 T2_EXTRA="$EX" python tools/t2_crn.py --setting N242 --policy $2 --start warm --seed 1 --t3 --market M2 --n_epochs 30 --epochs 30
+  find "$RLP_ROOT"/RL_pricing_modified/results -name "crn_test_epoch30*.json" -path "*$1*" -ls
+done
+date
