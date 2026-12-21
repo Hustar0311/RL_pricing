@@ -1,0 +1,10 @@
+#!/bin/bash
+#JSUB -J gpu_r20_env
+#JSUB -q gpu_old
+#JSUB -n 4
+#JSUB -gpgpu 1
+#JSUB -o gpu_r20_env.%J.out
+#JSUB -e gpu_r20_env.%J.err
+# Round 20: platform environment record on a GPU node (conda env export, pip freeze, nvidia-smi, module list, torch/CUDA).  Read-only, about 1 minute.
+export RLP_ROOT="$HOME/rlp"
+bash "$RLP_ROOT/RL_pricing_modified/platform/env_record_r20.sh"

@@ -1,0 +1,16 @@
+#!/bin/bash
+#JSUB -J cpu_r20_extract
+#JSUB -q common
+#JSUB -n 20
+#JSUB -o cpu_r20_extract.%J.out
+#JSUB -e cpu_r20_extract.%J.err
+# Round 20: network weights of every joint checkpoint (full ~57 GB, light ~65 MB, grid ~370 MB) -> $RLP_ROOT/weights_r20/<path relative to $RLP_ROOT>/weights_epoch<N>.{pt,json}.  READ-ONLY on the checkpoints; deletes nothing.
+# Re-submitting skips checkpoints whose output exists.  Evaluation-only weights (actor, targets, critic, kappa); no replay / optimiser / RNG.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+hostname; date; free -g | head -2; df -h "$RLP_ROOT" | tail -1
+find "$RLP_ROOT/RL_pricing_modified/results" "$RLP_ROOT/timing_archive" -name 'joint_checkpoint_*.pt' -printf '%s\t%p\n' 2>/dev/null | sort -n | awk -F'\t' '{n++; s+=$1} END{printf "checkpoints: %d, %.1f GB\n", n, s/1e9}'
+python tools/extract_weights.py --base "$RLP_ROOT" --out_root "$RLP_ROOT/weights_r20" --scan "$RLP_ROOT/RL_pricing_modified/results" --scan "$RLP_ROOT/timing_archive"
+echo "exit $?"; date
+du -sh "$RLP_ROOT/weights_r20"; find "$RLP_ROOT/weights_r20" -name 'weights_epoch*.pt' | wc -l

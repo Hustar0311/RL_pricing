@@ -52,6 +52,8 @@ def save_checkpoint(controller, env, args, epoch):
 
 def load_checkpoint(controller, env, args, epoch, training=True):
     path = Path(args.store_model_folder) / ("joint_checkpoint_{}.pt".format(epoch))
+    if not path.exists() and not training and (Path(args.store_model_folder) / "weights_epoch{}.pt".format(epoch)).exists():
+        path = Path(args.store_model_folder) / "weights_epoch{}.pt".format(epoch)   # round 20: tools/extract_weights.py output (actor / targets / critic / kappa weights), evaluation only
     if not path.exists() and not training and (Path(args.store_model_folder) / "policy_best.pt").exists():
         path = Path(args.store_model_folder) / "policy_best.pt"   # slim export (tools/export_policy.py): actor / critic / kappa weights only, evaluation only
     if not path.exists() and not training and (Path(args.store_model_folder) / "policy_epoch{}.pt".format(epoch)).exists():
