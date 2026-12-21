@@ -25,7 +25,8 @@ def classify(rel, size):
     if re.fullmatch(r"weights_epoch\d+\.(pt|json)", n): return "weights"
     if n.startswith("memory_") or re.match(r"(actor|critic)", n) and n.endswith((".pt", ".pth", ".pickle")): return "replay_or_dump"
     if re.fullmatch(r"crn_test_epoch\d+\.json", n): return "crn"
-    if re.match(r"(train_log|training_diagnostics|validation_log)", n) or n == "metadata.json": return "log"
+    if re.fullmatch(r"(train_log|training_diagnostics)_\d+\.(csv|json)", n): return "log_epoch"   # one file per epoch, cumulative: only the last one of a folder is wanted (see main)
+    if re.match(r"(validation_log)", n) or n == "metadata.json": return "log"
     if n.endswith("_cache.json"): return "static_cache"
     if rel.startswith("artifacts/") and n.endswith((".json", ".jsonl", ".txt", ".csv", ".md")): return "static_or_registry"
     if n.endswith((".out", ".err")): return "job_log"
@@ -60,7 +61,9 @@ def tag(rel):
         if "W25" in comp:
             m = re.search(r"_([a-z]+\d+[a-z]*)(?=S\d|W25|_)", comp) or re.search(r"([a-z]+\d+[a-z]*)W25", comp)
             return (m.group(1) if m else "?") + " / " + comp
-    return "(" + rel.split("/")[0] + ")"
+    if rel.endswith((".out", ".err")): return "(job .out/.err)"
+    if rel.startswith("~/"): return "(~ files)"
+    return "(" + "/".join(rel.split("/")[:2]) + ")"
 
 
 def main():
@@ -78,6 +81,13 @@ def main():
         p = line.rstrip("\n").split("\t")
         if len(p) == 4:
             rows.append((p[0], int(p[1]), int(p[2]), p[3]))
+    last = {}   # (folder, stem) -> highest epoch number of the cumulative per-epoch logs
+    for rel, size, _, _ in rows:
+        m = re.fullmatch(r"(.*)/(train_log|training_diagnostics)_(\d+)\.(csv|json)", rel)
+        if m: last[(m.group(1), m.group(2))] = max(last.get((m.group(1), m.group(2)), -1), int(m.group(3)))
+    def is_last(rel):
+        m = re.fullmatch(r"(.*)/(train_log|training_diagnostics)_(\d+)\.(csv|json)", rel)
+        return bool(m) and last[(m.group(1), m.group(2))] == int(m.group(3))
 
     def have(rel, size, h):
         cands = list(local.get(rel, []))
@@ -92,7 +102,9 @@ def main():
     per_run = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
     miss, bad = [], []
     for rel, size, mt, h in rows:
-        cat = classify(rel, size); w = wanted(rel, size, cat)
+        cat = classify(rel, size)
+        if cat == "log_epoch": cat = "log" if is_last(rel) else "log_intermediate"
+        w = wanted(rel, size, cat)
         st = have(rel, size, h) if w else "-"
         t = cat_tot[cat]; t[0] += 1; t[1] += size
         if w:

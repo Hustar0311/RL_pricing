@@ -35,7 +35,11 @@ python tools/r20_compare.py --inventory artifacts/platform_retrieved/_inventory/
 
 ## 3. 阶段 3：抽权重 + 环境记录（common / gpu_old 作业，需用户确认）
 
-盘点回来后，我在这里补：完整检查点个数和总体积、预计时长和费用，再由用户在 FIRST_RUN 会话确认。**预计费用 < 1 元（上限 2 元）**；估算方法：读 + 算 sha256 约 2 × 体积 / 0.5 GB·s⁻¹，20 核 × 0.04 元/核·h；单个 57 GB 检查点约 4–6 分钟。
+盘点结果（2026-12-21，`inventory_r20.tsv`，49,829 个文件、318.24 GB）：完整检查点 **416 个、302.1 GB**（`results/` 413 个 247.5 GB，`timing_archive` 3 个 54.6 GB）；轻量检查点 18 个（1.05 GB，含 d19a/b/c 的第 30 轮）；其中 ≥1 GB 的 24 个共 157 GB（g17 一个 60.1 GB，`timing_archive` 的 nyc242 orig p0 一个 42.2 GB，两个 12.1 GB，d18a/b/c 各 4 个约 1.5 GB，t17 若干 1.5 GB），其余为 0.3–0.4 GB 的网格检查点。合计约 436 个检查点要抽。
+
+- **时长**：每个检查点要读一遍算 sha256（共约 303 GB），加载用 mmap 只读权重；按 0.5–1 GB/s 约 10–25 分钟，最慢不超过 1 小时。
+- **费用**：20 核 × 0.04 元/核·h × 0.5 h ≈ **0.4 元**；**上限 2 元**（超过 1 小时我会让 FIRST_RUN 报告后停）。`gpu_r20_env` 约 0.02 元。合计 < 2.1 元。
+- **输出体积**：每个 `weights_epoch<N>.pt` 约 3–16 MB，436 个合计约 2–4 GB，保存在 `~/rlp/weights_r20/`，之后随阶段 4 取回（取回前我会先报总大小，超过 5 GB 先停）。
 
 - `cpu_r20_extract`（`common`，20 核）：对每个 `joint_checkpoint_*.pt` 写 `weights_epoch<N>.pt/.json` 到 `~/rlp/weights_r20/<相对 ~/rlp 的路径>/`。作业末尾打印个数和总大小。失败的检查点打印 `FAIL` 并以非 0 退出；已成功的不重做。
 - `gpu_r20_env`（`gpu_old`，约 1 分钟，≈0.02 元）：写 `~/rlp/env_record/`。
@@ -61,3 +65,10 @@ python tools/r20_compare.py --inventory artifacts/platform_retrieved/_inventory/
 - 完整检查点用 mmap 读取；若平台 torch 不支持 mmap，脚本退回普通 `torch.load`（需要 ≈ 检查点体积的内存，common 节点 256 GB 足够）。
 - `weights_epoch<N>.pt` 不含优化器和回放，不能续训；这与项目约定（不再续训）一致。
 - 作业失败时不自行重提，先报告我。
+
+## 7. 盘点结论（阶段 2）
+
+- 取回集合（需要且本机缺或不一致）：**550 个文件，1.081 GB**（`artifacts/v2_runs` 229 个：4 个 `*_cache.json`、9 个其他、216 个日志；`RL_pricing_modified/results` 58 个，含 d19a/b/c 第 30 轮及其他轻量检查点；120 个作业 `.out/.err`；`timing_archive` 36 个 0.12 GB）。加上 `weights_r20/` 和 `env_record/` 后再报总大小。
+- `train_log_<N>.csv` 与 `training_diagnostics_<N>.json` 是逐轮累计文件，每个目录只取最后一个（其余 40,594 个共 0.77 GB 不取）。
+- 4 个大小不一致的文件（`artifacts/v2_runs/t2/deleted_manifest.txt` 和 3 个运行 `.log`）平台版本较新，取回时先把本机副本另存为 `*.local` 再覆盖。
+- 已有的 211 个 `policy_best.pt` 和 214 个 CRN 文件在本机均已存在且大小 / sha256 一致。
