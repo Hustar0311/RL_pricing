@@ -25,8 +25,7 @@ for r, s in rows:
     elif re.fullmatch(r"(train_log|training_diagnostics)_(\d+)\.(csv|json)", n) and "/" in r:
         m = re.fullmatch(r"(.*)/(train_log|training_diagnostics)_(\d+)\.(csv|json)", r)
         if last[(m.group(1), m.group(2))] != int(m.group(3)): C["E_intermediate_epoch_logs"].append((r, s))
-    elif n.startswith("events.out.tfevents"): C["F_tensorboard_events"].append((r, s))
-    elif r.startswith("timing_archive/") and not re.fullmatch(r"joint_checkpoint_\d+\.pt", n) and s > (50 << 20): C["B_timing_archive_other_large"].append((r, s))
+    # TensorBoard events are deliberately NOT listed (user decision 2026-12-21: keep them on the platform)
     elif r.startswith("tmp/") and re.search(r"\.(tgz|tar\.gz)$", n): C["G_tmp_tarballs"].append((r, s))
     elif r.startswith("tmp/") and re.search(r"\.(whl|sh)$", n): C["H_tmp_install_wheels"].append((r, s))
 out = Path(a.out_dir); out.mkdir(parents=True, exist_ok=True)
