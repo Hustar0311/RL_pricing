@@ -21,7 +21,7 @@
 
 ## 需要你决定
 
-1. **D 逐轮权重 `.pkl`**（`models/**/{actor,actor_target,critic,critic_target,kappa}_<N>.pkl`，2,700 个，4.0 GB）：这是除完整检查点之外的各轮策略权重，本轮没有取回。你要求保留“所有存在的策略权重”，所以**先取回再删**：清单 `batches/pkl_weights.txt`（4.0 GB，不超过 5 GB），需要你在 FIRST_RUN 会话确认。取回前不要删这一类。
+1. **D 逐轮权重 `.pkl`**（2,700 个，4.0 GB）：2026-12-21 已取回到 `artifacts/platform_retrieved/r20_pkl/`（sha256 与平台一致，2,700 个文件大小逐个与盘点相同，随机 4 个能加载为 state_dict）。**现在可以删**，清单 `cleanup/D_per_epoch_weight_pkl.txt`；你确认后并入 A、C 类一起删。
 2. **B `timing_archive`（54.9 GB）**：其中 3 个完整检查点 54.58 GB（nyc242 orig p0 一个 42.2 GB、两个 12.1 GB），权重已抽（`r20_weights/weights_r20/timing_archive/...`），其余 0.3 GB 日志已取回（`r20_timing`）。**删除或保留由你决定**；若删，只删 3 个完整检查点（清单 `B_timing_archive_full_ckpt.txt`），日志和 `results_tree` 其余文件保留。
 3. G 里本轮 `r20_*.tgz` 是否一并删：建议在你确认取回的内容都可用之后删。
 4. **H 环境安装轮子**（`tmp/install1214/wheels/*`、`miniforge.sh`，68 个，3.09 GB）：环境 `rlp` 已装好，记录在 `r20_env`；删除后若要重建环境需要重新上传轮子，**建议保留**。
