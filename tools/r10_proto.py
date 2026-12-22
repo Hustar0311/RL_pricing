@@ -97,9 +97,10 @@ def coord(pool, x, days, periods, steps, rounds, f_val):
 LO, HI = np.r_[np.full(4, P_LO), np.full(4, S_LO)], np.r_[np.full(4, P_HI), np.full(4, S_HI)]
 
 
-def search_b(pool, p0, s0, days, seed, generations=8, pop=14):
+def search_b(pool, p0, s0, days, seed, generations=8, pop=14, x0=None):
+    """x0 (round 21): start from this 8-vector (4 prices, 4 shares) instead of the constant (p0, s0)."""
     rs = np.random.RandomState(seed)
-    mean = np.r_[np.full(4, p0), np.full(4, s0)]; sigma = np.r_[np.full(4, 0.25), np.full(4, 0.1)]
+    mean = np.r_[np.full(4, p0), np.full(4, s0)] if x0 is None else np.asarray(x0, float).copy(); sigma = np.r_[np.full(4, 0.25), np.full(4, 0.1)]
     best = mean.copy(); best_val = float(profits(pool, [(best[:4], best[4:])], days, 4)[0].mean())
     for _ in range(generations):
         cand = np.clip(mean + sigma * rs.randn(pop, 8), LO, HI)
