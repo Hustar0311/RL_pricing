@@ -1,0 +1,30 @@
+#!/bin/bash
+#JSUB -J cpu_t20_d
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t20_d.%J.out
+#JSUB -e cpu_t20_d.%J.err
+# P1-d: price / share decomposition (B, C) of the benchmark cells on 4 instances and of the q = 0 cells on s1-s3; A and D are read from the source cells (7 cells x 8 workers).
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r20/proto2 ../artifacts/v2_runs/r20/proto2_nyc ../artifacts/v2_runs/r20/decomp $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1 S1r1 S1r2 S1r3 || exit 1   # fail now, not after 2 h
+rc=0; pids=()
+python tools/r20_decomp.py --cell S1_M2 --setting S1 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1_M2_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r1_M2 --setting S1r1 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r1_M2_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r2_M2 --setting S1r2 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r2_M2_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r3_M2 --setting S1r3 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r3_M2_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r1_M2_q0.0 --setting S1r1 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r1_M2_q0.0_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r2_M2_q0.0 --setting S1r2 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r2_M2_q0.0_decomp.log 2>&1 &
+pids+=($!)
+python tools/r20_decomp.py --cell S1r3_M2_q0.0 --setting S1r3 --src ../artifacts/v2_runs/r20/src --out ../artifacts/v2_runs/r20/decomp --workers 8 > $RLP_ROOT/logs/S1r3_M2_q0.0_decomp.log 2>&1 &
+pids+=($!)
+for p in "${pids[@]}"; do wait "$p" || rc=1; done; pids=()
+echo "job exit $rc"; exit $rc

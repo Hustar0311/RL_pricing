@@ -1,0 +1,24 @@
+#!/bin/bash
+#JSUB -J cpu_t20_c4
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t20_c4.%J.out
+#JSUB -e cpu_t20_c4.%J.err
+# P2-a supplement: Delta kappa = 0, q = 1 with kappa fixed 1.6032 on S1 / s1-s3 (4 cells x 15 workers), completes the 2 x 2 table of exit friction and inertia.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r20/proto2 ../artifacts/v2_runs/r20/proto2_nyc ../artifacts/v2_runs/r20/decomp $RLP_ROOT/logs
+python platform/check_env.py || true
+python platform/check_scenarios.py S1 S1r1 S1r2 S1r3 || exit 1   # fail now, not after 2 h
+rc=0; pids=()
+python tools/r10_proto.py --setting S1 --market M2 --out ../artifacts/v2_runs/r20/proto2 --workers 15 --tag _q1.0_dk0.0_kfix --kdelta 0.0 --q 1.0 > $RLP_ROOT/logs/S1_M2_q1.0_dk0.0_kfix.log 2>&1 &
+pids+=($!)
+python tools/r10_proto.py --setting S1r1 --market M2 --out ../artifacts/v2_runs/r20/proto2 --workers 15 --tag _q1.0_dk0.0 --kdelta 0.0 --q 1.0 > $RLP_ROOT/logs/S1r1_M2_q1.0_dk0.0.log 2>&1 &
+pids+=($!)
+python tools/r10_proto.py --setting S1r2 --market M2 --out ../artifacts/v2_runs/r20/proto2 --workers 15 --tag _q1.0_dk0.0 --kdelta 0.0 --q 1.0 > $RLP_ROOT/logs/S1r2_M2_q1.0_dk0.0.log 2>&1 &
+pids+=($!)
+python tools/r10_proto.py --setting S1r3 --market M2 --out ../artifacts/v2_runs/r20/proto2 --workers 15 --tag _q1.0_dk0.0 --kdelta 0.0 --q 1.0 > $RLP_ROOT/logs/S1r3_M2_q1.0_dk0.0.log 2>&1 &
+pids+=($!)
+for p in "${pids[@]}"; do wait "$p" || rc=1; done; pids=()
+echo "job exit $rc"; exit $rc

@@ -1,0 +1,19 @@
+#!/bin/bash
+#JSUB -J cpu_t20_nyc
+#JSUB -q common
+#JSUB -n 60
+#JSUB -o cpu_t20_nyc.%J.out
+#JSUB -e cpu_t20_nyc.%J.err
+# P2-b: nyc30_sb x M2 static search protocol v2 (as R17) with theta_d x 0.5 and with reservation dispersion x 0.5 (kappa re-calibrated, nyc_kappa.json); about 1.1 h per cell on 60 cores.
+export RLP_ROOT="$HOME/rlp"   # batch environment may not inherit it; must come before the first use
+source "$RLP_ROOT/RL_pricing_modified/platform/jsub/_common.sh"
+export OMP_NUM_THREADS=1
+mkdir -p ../artifacts/v2_runs/r20/proto2 ../artifacts/v2_runs/r20/proto2_nyc ../artifacts/v2_runs/r20/decomp $RLP_ROOT/logs
+python platform/check_env.py || true
+rc=0; pids=()
+python tools/r20_nyc.py scenario > $RLP_ROOT/logs/nyc30_sb_c05_scenario.log 2>&1 || exit 1   # deterministic copy of nyc30_sb with vp.npy rescaled
+python tools/r10_proto.py --nyc sb30 --tag _thd --override beta_driver=0.2176375 --override driver_kappa_mean=1.993191 --out ../artifacts/v2_runs/r20/proto2_nyc --cache ../artifacts/v2_runs/r20/proto2_nyc/sb30_thd_cache.json --workers 60 > $RLP_ROOT/logs/sb30_M2_thd.log 2>&1 || rc=1
+python tools/r14_u1.py near --nyc sb30 --tag _thd --override beta_driver=0.2176375 --override driver_kappa_mean=1.993191 --out ../artifacts/v2_runs/r20/proto2_nyc --workers 60 > $RLP_ROOT/logs/sb30_M2_thd_near.log 2>&1 || rc=1
+python tools/r10_proto.py --nyc sb30 --tag _c05 --scenario_dir ../scenarios/nyc30_sb_c05 --override driver_kappa_mean=1.107142 --out ../artifacts/v2_runs/r20/proto2_nyc --cache ../artifacts/v2_runs/r20/proto2_nyc/sb30_c05_cache.json --workers 60 > $RLP_ROOT/logs/sb30_M2_c05.log 2>&1 || rc=1
+python tools/r14_u1.py near --nyc sb30 --tag _c05 --scenario_dir ../scenarios/nyc30_sb_c05 --override driver_kappa_mean=1.107142 --out ../artifacts/v2_runs/r20/proto2_nyc --workers 60 > $RLP_ROOT/logs/sb30_M2_c05_near.log 2>&1 || rc=1
+echo "job exit $rc"; exit $rc

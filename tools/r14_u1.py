@@ -49,8 +49,11 @@ def near(a):
     cell = "{}_{}{}".format(a.setting, a.market, a.tag); out = Path(a.out); c = json.loads((out / (cell + "_start_P1.json")).read_text())   # the start file holds the selected constant solution
     p, s = float(np.ravel(c["p_star"])[0]), float(np.ravel(c["s_star"])[0])
     if not getattr(a, "nyc", None): kw = R.kw_of(a.setting, a.market); folder = str(L.SETTINGS[a.setting]["folder"])
+    if getattr(a, "scenario_dir", None): folder = str(Path(a.scenario_dir).resolve())
     for item in a.override:
-        k, v = item.split("=", 1); kw[k] = float(v) if v.replace(".", "", 1).isdigit() else v
+        k, v = item.split("=", 1)
+        try: kw[k] = float(v)
+        except ValueError: kw[k] = v
     grid = [round(x, 5) for x in np.arange(s - 0.1, s + 0.1 + 1e-9, 0.025) if 0.05 - 1e-9 <= x <= 1.2]
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         res = pool.map(R.day, [(p, float(x), 1, d) for x in grid for d in seeds])
@@ -62,5 +65,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("spread"); s.add_argument("--dir", default=str(PROTO)); s.set_defaults(f=spread)
     n = sub.add_parser("near"); n.add_argument("--setting"); n.add_argument("--nyc", choices=["sb30", "sb"], help="round 17: NYC scenario (replaces --setting / --market)"); n.add_argument("--market", default="M2"); n.add_argument("--tag", default=""); n.add_argument("--workers", type=int, default=14)
-    n.add_argument("--out", default=str(PROTO)); n.add_argument("--override", action="append", default=[]); n.set_defaults(f=near)
+    n.add_argument("--out", default=str(PROTO)); n.add_argument("--override", action="append", default=[]); n.add_argument("--scenario_dir"); n.set_defaults(f=near)
     a = ap.parse_args(); a.f(a)

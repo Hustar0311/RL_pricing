@@ -136,6 +136,7 @@ def main():
     ap.add_argument("--kmean", type=float); ap.add_argument("--kdelta", type=float); ap.add_argument("--q", type=float, default=1.0)
     ap.add_argument("--nyc", choices=["sb30", "sb", "orig30", "orig"], help="NYC scenario (2880-minute days, 10 test days 201-210, before_dispatch preset); orig*: only the P0 references (price at s = 0.75)")
     ap.add_argument("--pmax", type=float, default=3.0, help="round 11: price upper bound (default 3.0 = protocol v2; grids extend to it); use with --tag")
+    ap.add_argument("--scenario_dir", help="round 20: use this scenario folder instead of the registered one; needs --tag")
     ap.add_argument("--baseline_start", help="round 11: cell name whose _start_P1 / _start_b files in --out are added to the candidate sets (the re-solve cannot be worse than that solution on the search days)")
     ap.add_argument("--cache", help="json cache of day results (restart continues)")
     ap.add_argument("--preset_file", default=R.PRESET_B); ap.add_argument("--out", required=True); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=14)
@@ -154,13 +155,15 @@ def main():
             TEST = TEST[:2]
     else:
         kw = R.kw_of(a.setting, a.market, a.kmean, a.kdelta, a.q, a.preset_file); folder = str(L.SETTINGS[a.setting]["folder"])
-        for item in a.override:
-            k, v = item.split("=", 1)
-            try: kw[k] = int(v)
-            except ValueError:
-                try: kw[k] = float(v)
-                except ValueError: kw[k] = v
-        if a.override and not a.tag: ap.error("--override needs --tag so that the cell does not overwrite the base cell")
+    if a.scenario_dir:   # round 20: NYC-30 reservation-dispersion cell (same data except vp.npy)
+        folder = str(Path(a.scenario_dir).resolve())
+    for item in a.override:   # round 20: also for --nyc cells (theta_d x 0.5, re-calibrated kappa)
+        k, v = item.split("=", 1)
+        try: kw[k] = int(v)
+        except ValueError:
+            try: kw[k] = float(v)
+            except ValueError: kw[k] = v
+    if (a.override or a.scenario_dir) and not a.tag: ap.error("--override / --scenario_dir need --tag so that the cell does not overwrite the base cell")
     if a.cache:
         CACHE["path"] = Path(a.cache)
         CACHE["d"] = json.loads(CACHE["path"].read_text()) if CACHE["path"].exists() else {}
@@ -175,6 +178,7 @@ def main():
     if a.kmean is not None: dev.append("kmean = %s" % a.kmean)
     if a.pmax != 3.0: dev.append("price cap %s" % a.pmax)
     if a.override: dev.append("override " + ",".join(a.override))
+    if a.scenario_dir: dev.append("scenario " + Path(a.scenario_dir).name)
     res = dict(factor=dict(deviations=dev, n_deviations=len(dev), single_factor=len(dev) <= 1, benchmark="S1 (supply_binding seed 0, theta_d 1.0, kappa 1.6032, M2, before_dispatch, q = 1, cap 3.0, protocol v2)"), cell=cell, config=kw, q=a.q, timing="before_dispatch", protocol="v2", search_days=[list(x) for x in D], test_days=[TEST[0], TEST[-1]])
     with Pool(a.workers, initializer=SR._init, initargs=(folder, kw)) as pool:
         if a.nyc in ("orig30", "orig"):   # original NYC scenarios: P0 references only
