@@ -35,6 +35,7 @@ def kappa_source(name, cfg, factor_text):
     if re.match(r"S1(m525|c05|c025)_", name): return "本格重标定（目标 B，seed 0；见 f2b_kappa.json）"
     if re.match(r"S1(m525|c05|c025)r\d_", name): return "沿用同分布 seed 0 格的值"
     if re.search(r"_kfix", name) or re.match(r"S1r\d_M2_q[0-9.]+(_dk0\.0)?$", name): return "κ̄ 固定 1.6032（纯单因素）"
+    if re.match(r"S1r\d_M2_t0[35]", name): return "沿用 S1 上按目标 B 标定的值（θ_d 0.3: 3.9148；0.5: 2.7）"
     if re.match(r"S1r\d", name): return "沿用基准 S1 的值（1.6032）" if abs(kap - BASE_KAPPA) < 1e-4 else "本格另行给定"
     if re.match(r"S1f(24|48)", name): return "沿用基准 S1 的值（车队规模不重标定）"
     if "_q" in name and "_dk" in name:
@@ -53,7 +54,8 @@ def registry():
             if "const" not in c or "b" not in c: continue
             cfg = c["config"]; act = lambda k: float(np.mean(c[k]["days"]["mean_active"]))
             p0 = "P0_price4" if c.get("P0_choice") == "price4" else "P0_const"
-            iv, el = near_of(d / (n + "_near.json"))
+            nf = d / (n + "_near.json")
+            iv, el = near_of(nf if nf.exists() else V / "r20/proto2" / nf.name)   # round 20 scanned older cells
             rows.append(dict(cell=n, dir=d.parent.name + "/" + d.name, kappa_mean=cfg.get("driver_kappa_mean"), kappa_source=kappa_source(n, cfg, ""), theta_d=cfg.get("beta_driver") if cfg.get("driver_kappa_mean") is not None else None,
                              q=c.get("q", cfg.get("driver_dropoff_decision_prob", 1.0)), kappa_delta=cfg.get("driver_kappa_delta"),
                              active_P0=act(p0) if p0 in c else None, active_const=act("const"), active_b=act("b"), s_star=float(np.ravel(c["const"]["share"])[0]),
