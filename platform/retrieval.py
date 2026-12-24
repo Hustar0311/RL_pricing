@@ -19,7 +19,7 @@ for res in sorted((root / "RL_pricing_modified" / "results").rglob("*")) if (roo
     if not re.search(r"_%s[A-Za-z0-9]*W25" % re.escape(a.prefix), s):   # run tag = PFX + variant + W25 (+ s<seed>)
         continue
     n = res.name
-    if n == "policy_best.pt" or n.startswith("crn_test_epoch") or n in ("validation_log.json", "metadata.json") or re.fullmatch(r"train_log_(12|30|100)\.csv|training_diagnostics_(12|30|100)\.json", n):   # round 17: also the 12-epoch gates (one file per epoch is written; only the last one is kept)
+    if n == "policy_best.pt" or n.startswith("crn_test_epoch") or n in ("validation_log.json", "metadata.json") or n in ("demand_digest.jsonl", "update_stats.jsonl", "action_stats.jsonl") or re.fullmatch(r"train_log_(12|30|100)\.csv|training_diagnostics_(12|30|100)\.json", n):   # round 17: also the 12-epoch gates (one file per epoch is written; only the last one is kept)
         keep.append(res)
 for extra in [root / "artifacts" / "v2_runs" / "registry.jsonl", root / "artifacts" / "v2_runs" / "t2" / "registry.jsonl"] + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.txt")) + sorted((root / "artifacts" / "v2_runs" / "packer").rglob("*.log")):
     if extra.exists():
