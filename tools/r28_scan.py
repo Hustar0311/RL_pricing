@@ -10,7 +10,10 @@ Every cell is the mean over test days 201-203 (after the usual one-day warm-up).
   inertia    constant solution with inertia off / on, a 30-minute opportunity window and a per-minute reservation, at the three points
   calibrated the same constant solution in the current model, for comparison
   reference  constant solution (1.425, 0.30) for several reservation conversions tau (--tau 0.25,0.5,...)
-  conversion one tau (--tau 2.5): price 0.5..4.0 x share grid, the one-sided price line and the constant solution"""
+  conversion one tau (--tau 2.5): price 0.5..4.0 x share grid, the one-sided price line and the constant solution
+  screen     constant solution for every tau x driver scale m (--tau, --beta-p): points (0.5, m) and (1, m/2), rational
+  joint      screen plus the price 1.0..4.0 x share grid for the same points
+  fine       screen plus a fine share grid near the lower bound (0.01..0.25) x price 1.5..3.25 for the same points"""
 import argparse
 import json
 import sys
@@ -74,7 +77,8 @@ def chen_changes(fare, minutes, dist, beta_c, beta_p, **extra):
 def main():
     global MARKET
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", required=True, choices=["table", "grid", "onesided", "inertia", "calibrated", "reference", "conversion"])
+    ap.add_argument("--part", required=True, choices=["table", "grid", "onesided", "inertia", "calibrated", "reference", "conversion", "screen", "joint", "fine"])
+    ap.add_argument("--beta-p", default="0.5", help="driver scales m of parts screen / joint")
     ap.add_argument("--tau", default="", help="minutes of a standard order in b = 0.75 vp tau / F (default: mean trip time)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
@@ -118,6 +122,20 @@ def main():
                         jobs += [dict(base, kind="grid", price=p, share=s) for p in PRICES + (3.25, 3.5, 3.75, 4.0) for s in SHARES]
                         jobs += [dict(base, kind="onesided", price=p, share=0.75 / p)
                                  for p in ONESIDED_PRICES + tuple(round(3.125 + 0.125 * k, 3) for k in range(8))]
+    if a.part in ("screen", "joint", "fine"):
+        jobs = []
+        scales = [float(x) for x in a.beta_p.split(",")]
+        points = [("rational", 0.0, 0.0, 0.0)] + [(n, bc, m * f, m) for m in scales for n, bc, f in (("middle", 0.5, 1.0), ("asymmetric", 1.0, 0.5))]
+        for tau in [float(x) for x in a.tau.split(",")]:
+            for dist in ("common", "lognormal"):
+                for name, bc, bp, m in points:
+                    base = dict(tau=tau, dist=dist, point=name, m=m, beta_c=bc, beta_p=bp, changes=chen_changes(fare, tau, dist, bc, bp))
+                    jobs.append(dict(base, kind="reference", price=price, share=share))
+                    if a.part == "joint":
+                        jobs += [dict(base, kind="grid", price=p, share=s) for p in PRICES[2:] + (3.25, 3.5, 3.75, 4.0) for s in SHARES]
+                    if a.part == "fine":
+                        jobs += [dict(base, kind="grid", price=1.5 + 0.25 * i, share=s) for i in range(8)
+                                 for s in (0.01, 0.03, 0.05, 0.075, 0.1, 0.125, 0.15, 0.2, 0.25)]
     with Pool(a.workers) as pool:
         rows = cells(jobs, pool)
     for row in rows:
