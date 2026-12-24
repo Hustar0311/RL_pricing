@@ -8,7 +8,9 @@ Every cell is the mean over test days 201-203 (after the usual one-day warm-up).
   grid       price 0.5..3.0 x share 0.05..0.75 at the three check points
   onesided   driver reward multiplier fixed at 1 (share = 0.75 / price), price only, at the three check points
   inertia    constant solution with inertia off / on, a 30-minute opportunity window and a per-minute reservation, at the three points
-  calibrated the same constant solution in the current model, for comparison"""
+  calibrated the same constant solution in the current model, for comparison
+  reference  constant solution (1.425, 0.30) for several reservation conversions tau (--tau 0.25,0.5,...)
+  conversion one tau (--tau 2.5): price 0.5..4.0 x share grid, the one-sided price line and the constant solution"""
 import argparse
 import json
 import sys
@@ -72,7 +74,8 @@ def chen_changes(fare, minutes, dist, beta_c, beta_p, **extra):
 def main():
     global MARKET
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", required=True, choices=["table", "grid", "onesided", "inertia", "calibrated"])
+    ap.add_argument("--part", required=True, choices=["table", "grid", "onesided", "inertia", "calibrated", "reference", "conversion"])
+    ap.add_argument("--tau", default="", help="minutes of a standard order in b = 0.75 vp tau / F (default: mean trip time)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8)
     a = ap.parse_args()
@@ -103,6 +106,18 @@ def main():
     if a.part == "calibrated":
         jobs = [dict(variant="inertia_on", price=price, share=share, changes={}),
                 dict(variant="inertia_off", price=price, share=share, changes=dict(driver_kappa_delta=0.0))]
+    if a.part in ("reference", "conversion"):
+        jobs = []
+        for tau in [float(x) for x in a.tau.split(",")]:
+            for dist in ("common", "lognormal"):
+                for name, (bc, bp) in POINTS.items():
+                    changes = chen_changes(fare, tau, dist, bc, bp)
+                    base = dict(tau=tau, dist=dist, point=name, changes=changes)
+                    jobs.append(dict(base, kind="reference", price=price, share=share))
+                    if a.part == "conversion":
+                        jobs += [dict(base, kind="grid", price=p, share=s) for p in PRICES + (3.25, 3.5, 3.75, 4.0) for s in SHARES]
+                        jobs += [dict(base, kind="onesided", price=p, share=0.75 / p)
+                                 for p in ONESIDED_PRICES + tuple(round(3.125 + 0.125 * k, 3) for k in range(8))]
     with Pool(a.workers) as pool:
         rows = cells(jobs, pool)
     for row in rows:
