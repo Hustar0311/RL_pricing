@@ -173,6 +173,8 @@ def write_metadata(args, result_folder):
     except (OSError, subprocess.CalledProcessError):
         metadata["code_commit"] = None
     metadata["frequency"] = args.frequency
+    for key in ("train_rng", "gamma", "critic_target_tau", "obs_bin_minutes", "log_update_stats", "keep_best_nonzero"):
+        metadata[key] = getattr(args, key, None)
     if not hasattr(args, "num_zone"):
         metadata["action_space"].update(num_zone=None, dimension=None)
     if existing_runtime is not None:
@@ -236,6 +238,16 @@ def write_runtime_summary(result_dir, runtime_info, args):
     }
     with open(os.path.join(result_dir, "runtime_summary.json"), "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2, ensure_ascii=False)
+
+def build_train_env(td, tt, vp, args):
+    from evaluation import obs_bin_minutes
+    return Environment(td, tt, vp, args.num_zone, frequency=obs_bin_minutes(args), br_config=args)
+
+def apply_learner_options(controller, args):
+    """Round 23: discount and critic-target coefficient of a TD3 learner (defaults equal the earlier constants)."""
+    if args.pricing_alg.startswith('TD3'):
+        controller.pricer.gamma = args.gamma
+        controller.pricer.critic_target_tau = args.critic_target_tau
 
 def build_share_spec(args):
     """ActionSpec for the V2 share mode from CLI arguments (needs args.num_zone)."""
@@ -326,6 +338,19 @@ def get_arguments(argv):
                         help='require deterministic PyTorch algorithms on the selected device')
     parser.add_argument('-f', '--frequency', type=int, default=1,
                         help='pricing freqency')  # update the price every minute
+    parser.add_argument('--train_rng', choices=['legacy', 'isolated'], default='legacy',
+                        help='round 23, joint / share training. legacy: demand from the global NumPy state (unchanged). isolated: demand from a '
+                             'generator of (seed, epoch) only, and validation saves and restores all random states')
+    parser.add_argument('--gamma', type=float, default=0.99, help='round 23: per-decision discount of the TD3 target value (TD3 only)')
+    parser.add_argument('--critic_target_tau', type=float, default=0.001,
+                        help='round 23: soft-update coefficient of the TD3 critic target (the actor target stays at 0.001; TD3 only)')
+    parser.add_argument('--obs_bin_minutes', type=int, default=None,
+                        help='round 23: width of the arrival-time bins of busy vehicles in the observation, used by training, validation '
+                             'and testing alike (default: --frequency)')
+    parser.add_argument('--log_update_stats', action='store_true', default=False,
+                        help='round 23, joint / share training: write per-epoch critic / actor gradient statistics to update_stats.jsonl')
+    parser.add_argument('--keep_best_nonzero', action='store_true', default=False,
+                        help='round 23: with --keep_checkpoints, also keep the best validated epoch > 0 (matters when the start, epoch 0, is selected)')
     parser.add_argument('--action_mode', choices=['price_only', 'joint', 'share'], default='price_only',
                         help='joint: TD3 controls passenger price and independent order compensation (q mode); '
                              'share: V2 driver share s_j = clip(s_bar + Delta_g(j)) (P1 / P1.5 / P2)')
@@ -534,6 +559,20 @@ def get_arguments(argv):
         parser.error(str(exc))
     if args.frequency <= 0 or args.batch_size <= 0 or args.n_epochs <= 0 or args.resume < 0:
         parser.error('frequency, batch_size and n_epochs must be positive; resume must be nonnegative')
+    if not 0.0 <= args.gamma < 1.0:
+        parser.error('gamma must be in [0, 1)')
+    if not 0.0 < args.critic_target_tau <= 1.0:
+        parser.error('critic_target_tau must be in (0, 1]')
+    if not args.pricing_alg.startswith('TD3') and (args.gamma != 0.99 or args.critic_target_tau != 0.001):
+        parser.error('gamma and critic_target_tau are TD3 options')
+    if args.obs_bin_minutes is None:
+        args.obs_bin_minutes = args.frequency
+    if args.obs_bin_minutes <= 0:
+        parser.error('obs_bin_minutes must be positive')
+    if args.action_mode not in ('joint', 'share') and (args.train_rng != 'legacy' or args.log_update_stats or args.keep_best_nonzero):
+        parser.error('train_rng isolated, log_update_stats and keep_best_nonzero need --action_mode joint or share')
+    if args.train_rng == 'isolated' and args.seed < 0:
+        parser.error('train_rng isolated needs a non-negative seed')
     if args.action_mode == 'share':
         if args.share_period < 1 or args.share_period % args.frequency != 0:
             parser.error('share_period must be a positive multiple of frequency')
@@ -612,10 +651,21 @@ if __name__ == '__main__':
     if args.driver_state_dependence:
         v2_tag += '_SD{}_{}'.format(tag_float(args.driver_kappa_mean), tag_float(args.driver_kappa_delta))
     settings_tag += v2_tag
+    # round 23: only non-default values change the folder name
+    if args.train_rng != 'legacy':
+        settings_tag += '_iso'
+    if args.gamma != 0.99:
+        settings_tag += '_g' + tag_float(args.gamma)
+    if args.critic_target_tau != 0.001:
+        settings_tag += '_ct' + tag_float(args.critic_target_tau)
+    if args.obs_bin_minutes != args.frequency:
+        settings_tag += '_ob{}'.format(args.obs_bin_minutes)
     if args.deterministic:
         settings_tag += "_deterministic"
     hyperp_tag = str(args.batch_size) + "_" + str(args.actor_lr) + "_" + str(args.critic_lr) + "_" + str(args.kernel_size)
 
+    if len((settings_tag + "_" + hyperp_tag).encode('utf-8')) > 255:   # the longest single directory level (TensorBoard run folder)
+        sys.exit('run folder name exceeds 255 bytes; shorten --name')
     # prepare the folders for storing the results
     store_run_folder = f"results/{scenario_tag[:-1]}/runs"
     store_model_folder = f"results/{scenario_tag[:-1]}/models/{settings_tag}/{hyperp_tag}" 
@@ -773,7 +823,7 @@ if __name__ == '__main__':
                               T_train = T_train
                               )
 
-    env = Environment(td, tt, vp, args.num_zone, frequency=args.frequency, br_config=args)
+    env = build_train_env(td, tt, vp, args)
 
     if args.action_mode in ('joint', 'share'):
         # This separate runner leaves legacy replay and decision scheduling intact.
@@ -789,6 +839,7 @@ if __name__ == '__main__':
             action_mode=args.action_mode, compensation_min=args.compensation_min, compensation_max=args.compensation_max,
             action_spec=getattr(args, 'action_spec', None), share_period=args.share_period,
             kappa_init=args.kappa_init, kappa_lr=args.kappa_lr)
+        apply_learner_options(controller, args)
         controller.share_noise_scale = args.share_noise_scale
         controller.explore_noise_scale = args.explore_noise_scale
         controller.pricer.share_actor_lr_scale = args.share_actor_lr_scale
@@ -805,6 +856,8 @@ if __name__ == '__main__':
         else:
             evaluate_joint(env, controller, dd_train, dd_test, args)
         sys.exit(0)
+
+    apply_learner_options(controller, args)
 
     # input: travel distance, travel time matrices, initial vehicle distribution
     # output: time step, profit, reposition cost

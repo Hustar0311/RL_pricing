@@ -153,6 +153,11 @@ class Pricer:
             torch.save(self.kappa_optim.state_dict(), '{}kappa_optim_{}.pkl'.format(output, epoch))
 
 class TD3(Pricer):
+    gamma = GAMMA                 # --gamma (discount of the TD3 target value)
+    critic_target_tau = 1e-3      # --critic_target_tau (soft update of the critic target only)
+    critic_reset_updates = 0      # critic_updates at the last critic reset (--forget), for lookahead_minutes
+    update_stats = None           # --log_update_stats: dict of lists, filled here and emptied by the runner each epoch
+
     def next_udpate_step(self, update_time):
         if self.policy_delay  == 0: # return n/ln(n+1), given the update frequency = 10 and buffer_size = 100800 (small case),
             # for 10000 updates of the value networks, nearly all buffers (10*10000 steps) are the wanted data
@@ -192,7 +197,7 @@ class TD3(Pricer):
                     next_action = torch.cat([next_action, kappa_now.expand(next_action.size(0), 1)], 1)
             # Prepare for the target q batch
             target_Q1, target_Q2 = self.critic_target(next_state_batch, next_state2d_batch, next_action, next_t)
-            target_q_batch = reward_batch + GAMMA * (1.0 - terminal) * torch.minimum(target_Q1, target_Q2)
+            target_q_batch = reward_batch + self.gamma * (1.0 - terminal) * torch.minimum(target_Q1, target_Q2)
 
         # Critic updates
         current_Q1, current_Q2 = self.critic(state_batch, state2d_batch, action_batch, t_batch)
@@ -210,8 +215,11 @@ class TD3(Pricer):
         self.critic_optim.step()
         self.critic_updates += 1
         self.last_metrics = {"value_loss": float(value_loss.detach()), "critic_gradient_norm": float(critic_norm)}
+        if self.update_stats is not None:  # read-only: no random numbers, no effect on the update
+            self.update_stats["critic_norm"].append(float(critic_norm))
+            self.update_stats["q_gap"].append(float((current_Q1.detach() - current_Q2.detach()).abs().mean()))
         # Q target update
-        self.soft_update(self.critic, self.critic_target)
+        self.soft_update(self.critic, self.critic_target, tau=self.critic_target_tau)
         # Delay policy updates
         if iter >= self.policy_freq:
             # print(current_Q1)
@@ -254,6 +262,10 @@ class TD3(Pricer):
                 self.kappa.project()
                 self.last_metrics.update(kappa=float(self.kappa.value.detach()))
             self.last_metrics.update(policy_loss=float(policy_loss.detach()), actor_gradient_norm=float(actor_norm))
+            if self.update_stats is not None:
+                self.update_stats["actor_norm"].append(float(actor_norm))
+                if share:
+                    self.update_stats["decision_samples"].append(int(current_update.sum()))
             self.update_time += 1
             self.policy_freq = iter + self.next_udpate_step(self.update_time) * update_freq
             # policy target update, directly copy, meanwhile forget the top layer of the Q-network
@@ -264,6 +276,7 @@ class TD3(Pricer):
                 # A few iteration for fine tuning the Q function
                 self.critic.forget()
                 self.soft_update(self.critic, self.critic_target, tau = 1)
+                self.critic_reset_updates = self.critic_updates
                 # self.soft_update(self.actor, self.actor_target, tau=1)
                 # reinitialize the optimizer
                 self.critic_optim = Adam(self.critic.parameters(), lr=self.critic_lr)

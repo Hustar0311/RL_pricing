@@ -21,6 +21,12 @@ def contract(controller, args):
     if getattr(args, "driver_decision_timing", "legacy") != "legacy":
         configuration["driver_decision_timing"] = args.driver_decision_timing
         configuration["driver_dropoff_decision_prob"] = float(getattr(args, "driver_dropoff_decision_prob", 1.0))
+    # round 23: same rule
+    for key, default in (("train_rng", "legacy"), ("gamma", 0.99), ("critic_target_tau", 0.001)):
+        if getattr(args, key, default) != default:
+            configuration[key] = getattr(args, key)
+    if getattr(args, "obs_bin_minutes", None) not in (None, getattr(args, "frequency", None)):
+        configuration["obs_bin_minutes"] = args.obs_bin_minutes
     return {"action_space": controller.action_spec.metadata(), "time_period": controller.pricer.actor.max_len,
             "configuration": configuration}
 
@@ -33,7 +39,7 @@ def save_checkpoint(controller, env, args, epoch):
                    ["actor", "actor_target", "critic", "critic_target", "actor_optim", "critic_optim"]
                    + (["kappa", "kappa_optim"] if getattr(pricer, "kappa", None) is not None else [])},
         "learner": {key: getattr(pricer, key) for key in
-                    ["update_time", "critic_updates", "policy_freq", "last_metrics"]},
+                    ["update_time", "critic_updates", "policy_freq", "last_metrics", "critic_reset_updates"]},
         "held_share": getattr(controller, "held_share", None),
         "epsilon": controller.epsilon, "noise": getattr(controller, "noise", None),
         "environment": env.__dict__, "replay": controller.buffer.memory,

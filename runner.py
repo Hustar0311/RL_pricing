@@ -28,32 +28,32 @@ BR_LOG_COLUMNS = [
     "served_order_count",
 ]
 
-def _sample_fractional_counts(expected_counts):
+def _sample_fractional_counts(expected_counts, rng=None):
     expected_counts = np.maximum(np.asarray(expected_counts, dtype=float), 0.0)
     base_counts = np.floor(expected_counts).astype(int)
     residual = np.clip(expected_counts - base_counts, 0.0, 1.0)
-    return base_counts + np.random.binomial(1, residual)
+    return base_counts + (np.random if rng is None else rng).binomial(1, residual)
 
-def _sample_poisson_counts(demand_rates):
+def _sample_poisson_counts(demand_rates, rng=None):
     demand_rates = np.asarray(demand_rates, dtype=float)
     sampled = np.zeros(demand_rates.shape, dtype=int)
     ind = demand_rates > 0
-    sampled[ind] = np.random.poisson(demand_rates[ind])
+    sampled[ind] = (np.random if rng is None else rng).poisson(demand_rates[ind])
     return sampled
 
-def _price_sensitive_counts(base_counts, pricing_multipliers, args):
+def _price_sensitive_counts(base_counts, pricing_multipliers, args, rng=None):
     expected = base_counts * price_sensitivity(pricing_multipliers[None, :, None], args.pricing_mode)
-    return _sample_fractional_counts(expected)
+    return _sample_fractional_counts(expected, rng)
 
 def _passenger_entry_enabled(args):
     if hasattr(args, "use_passenger_entry_br"):
         return bool(args.use_passenger_entry_br)
     return bool(getattr(args, "use_bounded_rationality", False))
 
-def _prepare_demand_batch(base_counts, pricing_multipliers, args):
+def _prepare_demand_batch(base_counts, pricing_multipliers, args, rng=None):
     if _passenger_entry_enabled(args):
-        return _sample_fractional_counts(base_counts)
-    return _price_sensitive_counts(base_counts, pricing_multipliers, args)
+        return _sample_fractional_counts(base_counts, rng)
+    return _price_sensitive_counts(base_counts, pricing_multipliers, args, rng)
 
 def _activate_demand(env, demand_batch, batch_index, pricing_multipliers):
     return env.apply_passenger_bounded_rationality(demand_batch[batch_index], pricing_multipliers)

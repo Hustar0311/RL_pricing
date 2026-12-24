@@ -85,8 +85,14 @@ def passenger_surplus_terms(env, rates_t, price, base_fare):
 
 
 # --------------------------------------------------------------------------- simulation
+def obs_bin_minutes(config):
+    """Width of the arrival-time bins of busy vehicles in the observation: --obs_bin_minutes, else --frequency.
+    Training, validation, --crn_test and evaluate_joint all use this value."""
+    return int(getattr(config, "obs_bin_minutes", None) or getattr(config, "frequency", None) or 1)
+
+
 def make_env(td, tt, vp, br_config):
-    return Environment(td, tt, vp, td.shape[0], frequency=1, br_config=br_config)
+    return Environment(td, tt, vp, td.shape[0], frequency=obs_bin_minutes(br_config), br_config=br_config)
 
 
 def _round_fractional(rs, expected):

@@ -1,5 +1,7 @@
 """Training and evaluation with aligned joint economic decisions."""
+import contextlib
 import copy
+import hashlib
 import json
 import random
 import time
@@ -34,30 +36,57 @@ def economic_metrics(env, action):
     return result
 
 
-def _advance(env, controller, rate, action, args):
+TRAIN_DEMAND_TAG, WARMUP_DEMAND_TAG = 0x23001, 0x23002   # --train_rng isolated: fixed labels of the demand streams
+
+
+def demand_streams(seed, tag, epoch):
+    """(potential-demand, rounding) generators that depend on (seed, tag, epoch) only.  Two streams, because the
+    price-dependent rounding of the M0 passenger rule must not shift the later potential-demand draws."""
+    return tuple(np.random.default_rng(np.random.SeedSequence([seed, tag, epoch, k])) for k in (1, 2))
+
+
+class DemandDigest:
+    """Total and SHA-256 of the per-minute per-OD potential demand of one epoch (draws no random numbers)."""
+
+    def __init__(self):
+        self.hash, self.total, self.minutes = hashlib.sha256(), 0, 0
+
+    def add(self, potential):
+        self.hash.update(np.ascontiguousarray(potential, dtype=np.int64).tobytes())
+        self.total += int(np.sum(potential))
+        self.minutes += 1
+
+    def record(self, epoch):
+        return dict(epoch=epoch, minutes=self.minutes, potential_total=self.total, sha256=self.hash.hexdigest())
+
+
+def _advance(env, controller, rate, action, args, streams=None, digest=None):
     _, schedule = controller.batch_matching(np.sum(env.pass_count, axis=(0, 2)), env.veh_count)
-    potential = _sample_poisson_counts(rate)
-    demands = _prepare_demand_batch(potential[None], action.price, args)[0]
+    potential_rng, rounding_rng = streams or (None, None)
+    potential = _sample_poisson_counts(rate, potential_rng)
+    if digest is not None:
+        digest.add(potential)
+    demands = _prepare_demand_batch(potential[None], action.price, args, rounding_rng)[0]
     actual = env.apply_passenger_bounded_rationality(demands, action.price)
     return env.step(actual, schedule, action.price, action.compensation)
 
 
-def _warmup(env, controller, rates, args, mode):
+def _warmup(env, controller, rates, args, mode, streams=None):
     start = max(0, len(rates) - 1440)
     action = None
     for t in range(start, len(rates)):
         if action is None or t % args.frequency == 0:
             action = controller.update_action(env, t, mode, args.od_permutation)
-        _advance(env, controller, rates[t], action, args)
+        _advance(env, controller, rates[t], action, args, streams)
 
 
-def prune_checkpoints(args, epoch, keep, protect=None):
-    """Keep only the most recent `keep` epoch checkpoints (plus the validation-selected one)."""
+def prune_checkpoints(args, epoch, keep, protect=()):
+    """Keep only the most recent `keep` epoch checkpoints (plus the epochs in `protect`)."""
     if not keep:
         return
     folder = Path(args.store_model_folder)
     for old in range(1, epoch - keep + 1):
-        if old == protect:
+        if old in protect:
             continue
         for path in list(folder.glob("*_{}.pkl".format(old))) + list(folder.glob("*_{}.json".format(old))) \
                 + list(folder.glob("joint_checkpoint_{}.pt".format(old))):
@@ -73,18 +102,43 @@ def zero_actor_output(pricer):
     pricer.actor_target.load_state_dict(pricer.actor.state_dict())
 
 
+@contextlib.contextmanager
+def preserve_training_state(controller, args):
+    """--train_rng isolated: validation must leave no trace on training.  Restores the global NumPy, Python and
+    torch (+ CUDA) random states, the last action vector, the held share and the train/eval mode of all networks."""
+    pricer = controller.pricer
+    states = (np.random.get_state(), random.getstate(), torch.get_rng_state(),
+              torch.cuda.get_rng_state_all() if str(args.device) == "cuda" else None)
+    saved = {name: getattr(controller, name, None) for name in ("prices", "held_share")}
+    modes = [(net, net.training) for net in (pricer.actor, pricer.actor_target, pricer.critic, pricer.critic_target)]
+    try:
+        yield
+    finally:
+        np.random.set_state(states[0])
+        random.setstate(states[1])
+        torch.set_rng_state(states[2])
+        if states[3] is not None:
+            torch.cuda.set_rng_state_all(states[3])
+        for name, value in saved.items():
+            setattr(controller, name, value)
+        for net, training in modes:
+            net.train(training)
+
+
 def validate(env, controller, train_rates, test_rates, args):
     """Mean profit of the frozen policy over the validation days (3 by default, --validation_days N; checkpoint selection only)."""
     import evaluation as ev
-    controller.pricer.eval()
-    try:
-        val_days, _ = ev.day_plan(len(test_rates))
-        scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
-                                      train_rates, test_rates, ev.validation_seeds(getattr(args, 'validation_days', 3)), val_days,
-                                      full_horizon=getattr(args, 'eval_full_horizon', False))
-    finally:
-        controller.pricer.actor.train()
-        controller.pricer.critic.train()
+    guard = preserve_training_state(controller, args) if getattr(args, "train_rng", "legacy") == "isolated" else contextlib.nullcontext()
+    with guard:
+        controller.pricer.eval()
+        try:
+            val_days, _ = ev.day_plan(len(test_rates))
+            scores = ev.policy_day_scores(controller, args, env.travel_distance, env.travel_time, env.veh_profiles,
+                                          train_rates, test_rates, ev.validation_seeds(getattr(args, 'validation_days', 3)), val_days,
+                                          full_horizon=getattr(args, 'eval_full_horizon', False))
+        finally:
+            controller.pricer.actor.train()
+            controller.pricer.critic.train()
     return float(np.mean([m["profit"] for m in scores]))
 
 
@@ -92,7 +146,40 @@ def _parameter_vector(module):
     return torch.cat([p.detach().cpu().reshape(-1) for p in module.parameters()])
 
 
+def _open_epoch_log(path, resume):
+    """One JSON line per epoch (1-based).  A new run starts empty; a resumed run keeps the epochs up to the checkpoint."""
+    kept = []
+    if resume and path.exists():
+        kept = [line for line in path.read_text().splitlines() if json.loads(line)["epoch"] <= resume]
+    path.write_text("".join(line + "\n" for line in kept))
+
+
+def _append_line(path, record):
+    with open(path, "a") as handle:
+        handle.write(json.dumps(record) + "\n")
+
+
+def update_stats_record(stats, epoch):
+    """--log_update_stats: one line per epoch from the lists filled by TD3.update_policy."""
+    from pricer import MAX_GRAD_NORM_CRITIC
+    q = lambda values, p: float(np.percentile(values, p)) if values else None
+    mean = lambda values: float(np.mean(values)) if values else None
+    critic, actor, samples = stats["critic_norm"], stats["actor_norm"], stats["decision_samples"]
+    return dict(epoch=epoch, critic_updates=len(critic), critic_norm_median=q(critic, 50), critic_norm_p95=q(critic, 95),
+                critic_clip_fraction=mean([v > MAX_GRAD_NORM_CRITIC for v in critic]), q_gap_abs_mean=mean(stats["q_gap"]),
+                actor_updates=len(actor), actor_norm_median=q(actor, 50), decision_samples_mean=mean(samples),
+                empty_decision_batches=sum(v == 0 for v in samples) if samples else None)
+
+
+def _empty_update_stats():
+    return {key: [] for key in ("critic_norm", "q_gap", "actor_norm", "decision_samples")}
+
+
 def train_joint(env, controller, rates, writer, args, val_rates=None):
+    isolated = getattr(args, "train_rng", "legacy") == "isolated"
+    digest_path = Path(args.store_res_folder) / "demand_digest.jsonl"
+    stats_path = Path(args.store_res_folder) / "update_stats.jsonl"
+    log_stats = getattr(args, "log_update_stats", False)
     if args.resume:
         load_checkpoint(controller, env, args, args.resume)
     else:
@@ -101,7 +188,11 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
             zero_actor_output(controller.pricer)
         if args.device == "cuda":
             controller.pricer.cuda()
-        _warmup(env, controller, rates, args, "train")
+        _warmup(env, controller, rates, args, "train",
+                demand_streams(args.seed, WARMUP_DEMAND_TAG, 0) if isolated else None)
+    _open_epoch_log(digest_path, args.resume)
+    if log_stats:
+        _open_epoch_log(stats_path, args.resume)
     controller.pricer.actor.train()
     controller.pricer.critic.train()
     if getattr(args, "replay_epochs", 10) != 10:   # round 11: replay capacity in epochs (default 10 = unchanged: 10 * T_train / frequency transitions)
@@ -111,7 +202,7 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
     history = []
     previous = Path(args.store_res_folder) / "train_log_{}.csv".format(args.resume)
     if args.resume and previous.exists():
-        history = pd.read_csv(previous).to_dict("records")
+        history = pd.read_csv(previous, float_precision="round_trip").to_dict("records")   # rewrite earlier rows exactly
     previous_elapsed = history[-1]["elapsed_seconds"] if history else 0.0
     start_clock = time.perf_counter()
     baseline = (1 - env.delta) * data_loading.weighted_series(rates, env.alpha0 + env.alpha1 * env.travel_distance
@@ -137,6 +228,10 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
         astat = dict(n=0, price=0.0, share=0.0, share_sq=0.0, share_cross_std=0.0) if getattr(args, 'log_action_stats', False) else None
         interval_reward = 0.0
         decision_t = 0
+        streams = demand_streams(args.seed, TRAIN_DEMAND_TAG, epoch) if isolated else None
+        digest = DemandDigest()
+        if log_stats:
+            controller.pricer.update_stats = _empty_update_stats()
         for t in range(len(rates)):
             absolute_t = epoch * len(rates) + t
             if t % args.frequency == 0:
@@ -144,7 +239,7 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
                 action = controller.update_action(env, absolute_t, "train", args.od_permutation)
                 action_tensor = controller.prices.clone()
                 decision_t, interval_reward = absolute_t, 0.0
-            outcome = _advance(env, controller, rates[t], action, args)
+            outcome = _advance(env, controller, rates[t], action, args, streams, digest)
             if astat is not None and getattr(action, "share", None) is not None:
                 astat["n"] += 1
                 astat["price"] = astat["price"] + np.asarray(action.price, dtype=float)
@@ -205,7 +300,12 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
                        actor_updates=controller.pricer.update_time, replay_size=len(controller.buffer),
                        actor_parameter_change=float(torch.linalg.vector_norm(_parameter_vector(controller.pricer.actor)-actor_before)),
                        critic_parameter_change=float(torch.linalg.vector_norm(_parameter_vector(controller.pricer.critic)-critic_before)),
-                       epsilon=controller.epsilon)
+                       epsilon=controller.epsilon,
+                       lookahead_minutes=controller.pricer.critic_target_tau * (controller.pricer.critic_updates
+                                         - controller.pricer.critic_reset_updates) * args.frequency)
+        _append_line(digest_path, digest.record(epoch + 1))
+        if log_stats:
+            _append_line(stats_path, update_stats_record(controller.pricer.update_stats, epoch + 1))
         diagnostics.append(metrics)
         if not all(np.isfinite(v) for v in metrics.values()):
             raise FloatingPointError("non-finite joint training diagnostic")
@@ -232,7 +332,12 @@ def train_joint(env, controller, rates, writer, args, val_rates=None):
             validation = validation
         best_epoch = max(validation, key=lambda r: r["validation_profit"])["epoch"] if validation else None
         if saved:
-            prune_checkpoints(args, epoch + 1, args.keep_checkpoints, best_epoch)
+            protect = [best_epoch]
+            if getattr(args, "keep_best_nonzero", False):
+                trained = [r for r in validation if r["epoch"] > 0]
+                if trained:
+                    protect.append(max(trained, key=lambda r: r["validation_profit"])["epoch"])
+            prune_checkpoints(args, epoch + 1, args.keep_checkpoints, protect)
         pd.DataFrame(history).to_csv(Path(args.store_res_folder) / "train_log_{}.csv".format(epoch+1), index=False)
         (Path(args.store_res_folder) / "training_diagnostics_{}.json".format(epoch+1)).write_text(
             json.dumps(diagnostics, indent=2), encoding="utf-8")
@@ -297,8 +402,9 @@ def evaluate_joint(env, controller, train_rates, test_rates, args):
         random.seed(seed)
         config = copy.copy(args)
         config.br_random_seed = (args.br_random_seed if args.br_random_seed is not None else args.seed) + repeat
+        from evaluation import obs_bin_minutes
         current = Environment(env.travel_distance, env.travel_time, env.veh_profiles, env.num_zone,
-                              frequency=args.frequency, br_config=config)
+                              frequency=obs_bin_minutes(args), br_config=config)
         controller.held_share = None
         _warmup(current, controller, train_rates, args, "test")
         rows = []
