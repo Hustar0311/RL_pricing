@@ -1,5 +1,7 @@
+import hashlib
 # input: parameters
 # output: trainded model under "train mode", tested results under "test mode"
+import chen
 from sim import Environment
 from center import MAXP, MINP, Platform
 import sys
@@ -175,6 +177,9 @@ def write_metadata(args, result_folder):
     metadata["frequency"] = args.frequency
     for key in ("train_rng", "gamma", "critic_target_tau", "obs_bin_minutes", "log_update_stats", "keep_best_nonzero"):
         metadata[key] = getattr(args, key, None)
+    if getattr(args, "behavior_model", "calibrated") != "calibrated":
+        metadata["behavior_model"] = args.behavior_model
+        metadata["chen"] = {k: getattr(args, k, None) for k in chen.DEFAULTS}
     if not hasattr(args, "num_zone"):
         metadata["action_space"].update(num_zone=None, dimension=None)
     if existing_runtime is not None:
@@ -241,6 +246,11 @@ def write_runtime_summary(result_dir, runtime_info, args):
 
 def build_train_env(td, tt, vp, args):
     from evaluation import obs_bin_minutes
+    if getattr(args, 'behavior_model', 'calibrated') == 'chen' and (args.chen_standard_fare is None or args.chen_standard_minutes is None):
+        demand = data_loading.load_demand(os.path.join(args.data_folder, 'dd_train.npy'), True)
+        fare, minutes = chen.standard_order(td, tt, np.asarray(demand[:1440]))
+        args.chen_standard_fare = fare if args.chen_standard_fare is None else args.chen_standard_fare
+        args.chen_standard_minutes = minutes if args.chen_standard_minutes is None else args.chen_standard_minutes
     return Environment(td, tt, vp, args.num_zone, frequency=obs_bin_minutes(args), br_config=args)
 
 def apply_learner_options(controller, args):
@@ -351,6 +361,20 @@ def get_arguments(argv):
                         help='round 23, joint / share training: write per-epoch critic / actor gradient statistics to update_stats.jsonl')
     parser.add_argument('--keep_best_nonzero', action='store_true', default=False,
                         help='round 23: with --keep_checkpoints, also keep the best validated epoch > 0 (matters when the start, epoch 0, is selected)')
+    parser.add_argument('--behavior_model', choices=['calibrated', 'chen'], default='calibrated',
+                        help='round 28: chen = Chen-style passenger / driver choice in standard-order units (chen.py); calibrated = the model used so far')
+    for flag, kind, text in (
+            ('--chen_value_dist', str, 'passenger valuation: common (one value for all) or lognormal'),
+            ('--chen_value', float, 'common valuation in standard fares'),
+            ('--chen_value_mu', float, 'lognormal valuation: mean of log'), ('--chen_value_sigma', float, 'lognormal valuation: sd of log'),
+            ('--chen_wait', float, 'congestion coefficient a in standard fares'),
+            ('--chen_beta_c', float, 'passenger error scale'), ('--chen_beta_p', float, 'driver error scale'),
+            ('--chen_ratio_window', int, 'minutes over which the driver order opportunity is averaged (1 = the current minute)'),
+            ('--chen_standard_fare', float, 'F of a standard order (default: demand-weighted mean base fare of the training demand)'),
+            ('--chen_standard_minutes', float, 'minutes tau of a standard order (default: demand-weighted mean trip time)')):
+        parser.add_argument(flag, type=kind, default=None, help='round 28, --behavior_model chen: ' + text)
+    parser.add_argument('--chen_inertia', action='store_true', default=False,
+                        help='round 28, --behavior_model chen: reopen driver inertia (logit offset +/- kappa_delta / 2); off in the main model')
     parser.add_argument('--action_mode', choices=['price_only', 'joint', 'share'], default='price_only',
                         help='joint: TD3 controls passenger price and independent order compensation (q mode); '
                              'share: V2 driver share s_j = clip(s_bar + Delta_g(j)) (P1 / P1.5 / P2)')
@@ -571,6 +595,15 @@ def get_arguments(argv):
         parser.error('obs_bin_minutes must be positive')
     if args.action_mode not in ('joint', 'share') and (args.train_rng != 'legacy' or args.log_update_stats or args.keep_best_nonzero):
         parser.error('train_rng isolated, log_update_stats and keep_best_nonzero need --action_mode joint or share')
+    chen_given = [k for k in chen.DEFAULTS if getattr(args, k) not in (None, False)]
+    if args.behavior_model != 'chen' and chen_given:
+        parser.error('{} need --behavior_model chen'.format(', '.join('--' + k for k in chen_given)))
+    if args.behavior_model == 'chen':
+        if args.chen_value_dist not in (None, 'common', 'lognormal'):
+            parser.error('chen_value_dist must be common or lognormal')
+        for key in ('chen_beta_c', 'chen_beta_p', 'chen_wait'):
+            if getattr(args, key) is not None and getattr(args, key) < 0:
+                parser.error(key + ' must be >= 0')
     if args.train_rng == 'isolated' and args.seed < 0:
         parser.error('train_rng isolated needs a non-negative seed')
     if args.action_mode == 'share':
@@ -660,6 +693,9 @@ if __name__ == '__main__':
         settings_tag += '_ct' + tag_float(args.critic_target_tau)
     if args.obs_bin_minutes != args.frequency:
         settings_tag += '_ob{}'.format(args.obs_bin_minutes)
+    if args.behavior_model != 'calibrated':   # round 28: the settings are in metadata and the checkpoint contract
+        chosen = {k: getattr(args, k) for k in chen.DEFAULTS}
+        settings_tag += '_chen' + hashlib.sha1(json.dumps(chosen, sort_keys=True).encode('utf-8')).hexdigest()[:8]
     if args.deterministic:
         settings_tag += "_deterministic"
     hyperp_tag = str(args.batch_size) + "_" + str(args.actor_lr) + "_" + str(args.critic_lr) + "_" + str(args.kernel_size)

@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
+import chen
+
 
 def contract(controller, args):
     keys = ["pricing_alg", "frequency", "position_encode", "od_permutation", "auto_correlation",
@@ -27,6 +29,9 @@ def contract(controller, args):
             configuration[key] = getattr(args, key)
     if getattr(args, "obs_bin_minutes", None) not in (None, getattr(args, "frequency", None)):
         configuration["obs_bin_minutes"] = args.obs_bin_minutes
+    if getattr(args, "behavior_model", "calibrated") != "calibrated":   # round 28: same rule
+        configuration["behavior_model"] = args.behavior_model
+        configuration["chen"] = {k: getattr(args, k, None) for k in chen.DEFAULTS}
     return {"action_space": controller.action_spec.metadata(), "time_period": controller.pricer.actor.max_len,
             "configuration": configuration}
 

@@ -1,5 +1,6 @@
 from collections import deque
 import numpy as np
+import chen
 from economic_action import validate_control
 
 class Environment:
@@ -149,6 +150,20 @@ class Environment:
         self.anchor_e = float(getattr(config, "passenger_anchor_e", -1.0))
         self.anchor_p0 = float(getattr(config, "passenger_anchor_p0", 1.0))
 
+        # round 28: --behavior_model chen (default "calibrated" = everything above, unchanged)
+        self.behavior_model = str(getattr(config, "behavior_model", None) or "calibrated")
+        if self.behavior_model not in ("calibrated", "chen"):
+            raise ValueError("behavior_model must be calibrated or chen")
+        if self.behavior_model == "chen":
+            self.use_passenger_entry_br = self.use_driver_online_br = self.use_bounded_rationality = True
+            self.chen = {k: getattr(config, k, None) if getattr(config, k, None) is not None else v for k, v in chen.DEFAULTS.items()}
+            fare, minutes = chen.standard_order(self.travel_distance, self.travel_time, None, self.alpha0, self.alpha1, self.beta1)
+            self.chen["chen_standard_fare"] = float(self.chen["chen_standard_fare"] or fare)
+            self.chen["chen_standard_minutes"] = float(self.chen["chen_standard_minutes"] or minutes)
+            self.chen_history = deque(maxlen=max(int(self.chen["chen_ratio_window"]), 1))
+            self.chen_waiting = np.zeros(self.num_zone)     # snapshot before the dispatch of the current minute
+            self.chen_vehicles = np.zeros(self.num_zone)
+
         self._pending_passenger_stats = None
         self._pending_passenger_audit = None
         self.last_step_stats = self._empty_step_stats()
@@ -191,6 +206,20 @@ class Environment:
     def _passenger_decision_context(self, price_multiplier):
         waiting_by_origin = np.sum(self.pass_count, axis=(0, 2))
         idle_supply = self.veh_count.copy()
+        if self.behavior_model == "chen":
+            rho = chen.congestion(waiting_by_origin, idle_supply)
+            enter = chen.entry_probability(np.broadcast_to(price_multiplier, (self.num_zone,)), rho,
+                                           self.chen["chen_beta_c"], self.chen)
+            # potential market = observed demand / anchor share (as M2), so the multiplier is P_c / anchor share
+            multiplier = enter / float(self._sigmoid_probability(self.anchor_c, self.beta_passenger))
+            return {
+                "waiting_by_origin": waiting_by_origin.astype(float),
+                "idle_supply": idle_supply.astype(float),
+                "congestion_proxy": np.where(np.isfinite(rho), rho, -1.0),
+                "passenger_utility": enter.astype(float),
+                "passenger_enter_probability": np.minimum(multiplier, 1.0),
+                "passenger_demand_multiplier": multiplier,
+            }
         congestion = waiting_by_origin / (idle_supply + 1.0)
         utility = (
             self.passenger_base_utility
@@ -234,7 +263,7 @@ class Environment:
         potential_demand = np.maximum(potential_demand, 0)
         potential_count = float(np.sum(potential_demand))
         context = self._passenger_decision_context(price_multiplier)
-        if self.use_passenger_entry_br and self.passenger_model == "M2":
+        if self.use_passenger_entry_br and (self.passenger_model == "M2" or self.behavior_model == "chen"):
             enter_prob = context["passenger_enter_probability"]
             expected = potential_demand * context["passenger_demand_multiplier"][:, None]
             base = np.floor(expected)
@@ -268,7 +297,22 @@ class Environment:
             utility = utility - (self.loss_aversion - 1.0) * max(self.reference_income - self.avg_profit, 0.0)
         return utility
 
-    def driver_online_probability(self, driver_profile, currently_online=None):
+    def chen_driver_probability(self, driver_profile, zone, online, counted):
+        """counted: the deciding driver is already among the vehicles of the snapshot."""
+        waiting = vehicles = 0.0
+        for d, n in (self.chen_history or [(self.chen_waiting, self.chen_vehicles)]):
+            waiting, vehicles = waiting + d[zone], vehicles + n[zone] + (0 if counted else 1)
+        pay = self.delta * self.compensation_multipliers[0, zone]     # share x price, in standard orders
+        cfg = self.chen
+        need = chen.reservation(driver_profile, self.delta, cfg["chen_standard_minutes"], cfg["chen_standard_fare"])
+        offset = 0.0
+        if cfg["chen_inertia"]:
+            offset = 0.5 * self.kappa_delta if online else -0.5 * self.kappa_delta
+        return float(chen.probability(pay * chen.opportunity(waiting, vehicles) - need, cfg["chen_beta_p"], offset))
+
+    def driver_online_probability(self, driver_profile, currently_online=None, zone=None, counted=True):
+        if self.behavior_model == "chen":
+            return self.chen_driver_probability(driver_profile, zone, bool(currently_online), counted)
         offset = 0.0
         if self.driver_state_dependence and currently_online is not None:
             offset = self.kappa_on if currently_online else self.kappa_off
@@ -309,7 +353,7 @@ class Environment:
     def _draw_stay_online(self, v):
         """(stays_online, probability) with the same driver_rng draw as the in-queue decision."""
         if self.use_driver_online_br:
-            online_probability = self.driver_online_probability(v.profile, True)
+            online_probability = self.driver_online_probability(v.profile, True, v.loc, counted=False)
             return bool(self.driver_rng.random() < online_probability), online_probability
         stays = bool(self.driver_utility(v.profile) >= 0)
         return stays, float(stays)
@@ -364,7 +408,9 @@ class Environment:
         vid = 0
         for v_profile, v_loc in zip(self.veh_profiles, veh_locs):
             v = Vehicle(vid, v_profile, v_loc)
-            if self.use_driver_online_br:
+            if self.behavior_model == "chen":
+                is_active = True
+            elif self.use_driver_online_br:
                 is_active = self.driver_rng.random() < self.driver_online_probability(v_profile)
             else:
                 is_active = v_profile <= self.avg_profit
@@ -391,6 +437,10 @@ class Environment:
             self.num_zone, "compensation")
         passenger_context_before = (self._passenger_decision_context(price_multiplier)
                                     if self._pending_passenger_audit is None else None)
+        if self.behavior_model == "chen":
+            self.chen_waiting = np.sum(self.pass_count, axis=(0, 2)).astype(float)
+            self.chen_vehicles = self.veh_count.astype(float)
+            self.chen_history.append((self.chen_waiting, self.chen_vehicles))
         #### at time t
         # dispatch_veh
         waiting_request_tensor_before = self.pass_count.copy()
@@ -623,7 +673,7 @@ class Environment:
                     stays_online = True  # between decision times an online driver stays online
                 else:
                     if self.use_driver_online_br:
-                        online_probability = self.driver_online_probability(v.profile, True)
+                        online_probability = self.driver_online_probability(v.profile, True, v.loc)
                         stays_online = self.driver_rng.random() < online_probability
                     else:
                         online_probability = float(self.driver_utility(v.profile) >= 0)
@@ -682,7 +732,8 @@ class Environment:
                     goes_online = False
                 else:
                     if self.use_driver_online_br:
-                        online_probability = self.driver_online_probability(v.profile, False)
+                        online_probability = self.driver_online_probability(
+                            v.profile, False, v.loc if v.offline_zone is None else v.offline_zone, counted=False)
                         goes_online = self.driver_rng.random() < online_probability
                     else:
                         online_probability = float(self.driver_utility(v.profile) >= 0)
@@ -693,7 +744,7 @@ class Environment:
                     switch_online += 1
                     v.state = 0
                     v.waiting = 0
-                    if self.driver_state_dependence and v.offline_zone is not None:
+                    if (self.driver_state_dependence or self.behavior_model == "chen") and v.offline_zone is not None:
                         v.loc = v.offline_zone  # re-enter where the driver left
                     else:
                         v.loc = self.rand_int.pop()
