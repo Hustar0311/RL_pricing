@@ -119,6 +119,15 @@ class InTheSimulator(unittest.TestCase):
         env.chen["chen_inertia"] = False
         self.assertEqual(env.driver_online_probability(1.0, True, 0), env.driver_online_probability(1.0, False, 0))
 
+    def test_participation_constant_defaults_to_zero_and_adds_to_the_net_utility(self):
+        env = env_for(chen_beta_p=0.0)
+        env.chen_history.clear()
+        env.chen_waiting, env.chen_vehicles = np.zeros(3), np.zeros(3)
+        self.assertEqual(env.chen["chen_constant"], 0.0)
+        self.assertEqual(env.driver_online_probability(1.0, True, 0), 0.0)                  # b = 0.3, no order
+        env.chen["chen_constant"] = 0.31
+        self.assertEqual(env.driver_online_probability(1.0, True, 0), 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

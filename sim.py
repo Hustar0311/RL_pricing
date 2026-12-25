@@ -308,7 +308,7 @@ class Environment:
         offset = 0.0
         if cfg["chen_inertia"]:
             offset = 0.5 * self.kappa_delta if online else -0.5 * self.kappa_delta
-        return float(chen.probability(pay * chen.opportunity(waiting, vehicles) - need, cfg["chen_beta_p"], offset))
+        return float(chen.probability(pay * chen.opportunity(waiting, vehicles) + cfg["chen_constant"] - need, cfg["chen_beta_p"], offset))
 
     def driver_online_probability(self, driver_profile, currently_online=None, zone=None, counted=True):
         if self.behavior_model == "chen":

@@ -369,6 +369,7 @@ def get_arguments(argv):
             ('--chen_value_mu', float, 'lognormal valuation: mean of log'), ('--chen_value_sigma', float, 'lognormal valuation: sd of log'),
             ('--chen_wait', float, 'congestion coefficient a in standard fares'),
             ('--chen_beta_c', float, 'passenger error scale'), ('--chen_beta_p', float, 'driver error scale'),
+            ('--chen_constant', float, 'driver participation constant added to the net utility, in standard orders (default 0)'),
             ('--chen_ratio_window', int, 'minutes over which the driver order opportunity is averaged (1 = the current minute)'),
             ('--chen_standard_fare', float, 'F of a standard order (default: demand-weighted mean base fare of the training demand)'),
             ('--chen_standard_minutes', float, 'minutes tau of a standard order (default: demand-weighted mean trip time)')):

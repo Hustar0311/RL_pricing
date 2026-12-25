@@ -1,0 +1,70 @@
+{
+ "status": "round 28b: every number follows the pre-set rules; the share floor is NOT decided and the optimal share sits on the grid floor at every check point (see artifacts/v2_runs/r28b_27b/summary.md)",
+ "date": "2026-12-25",
+ "scenario": "round-25 market (supply_binding, S1 x M2, sd_v2e_w025_bdB, before_dispatch)",
+ "args": {
+  "behavior_model": "chen",
+  "chen_value_dist": "lognormal",
+  "chen_value_mu": 0.2744,
+  "chen_value_sigma": 0.451,
+  "chen_wait": 0.134,
+  "chen_constant": 1.8623,
+  "chen_ratio_window": 30,
+  "chen_standard_fare": 8.0,
+  "chen_standard_minutes": 3.7,
+  "chen_inertia": false
+ },
+ "beta_points": {
+  "rational": {
+   "chen_beta_c": 0.0,
+   "chen_beta_p": 0.0
+  },
+  "both_mid": {
+   "chen_beta_c": 0.3459,
+   "chen_beta_p": 0.6807
+  },
+  "passenger_mid_only": {
+   "chen_beta_c": 0.3459,
+   "chen_beta_p": 0.0
+  },
+  "driver_mid_only": {
+   "chen_beta_c": 0.0,
+   "chen_beta_p": 0.6807
+  },
+  "passenger_high_driver_low": {
+   "chen_beta_c": 0.6918,
+   "chen_beta_p": 0.3403
+  },
+  "passenger_low_driver_high": {
+   "chen_beta_c": 0.1729,
+   "chen_beta_p": 1.3613
+  }
+ },
+ "beta_scale": {
+  "rule": "beta = k x sd; k = 0.25 / 0.5 / 1 (low / mid / high), symmetric = the same k on both sides",
+  "sd_valuation": 0.6918,
+  "sd_reservation": 1.3613
+ },
+ "price_bounds": [
+  0.5,
+  3.5
+ ],
+ "share_floor_candidates": [
+  0.3,
+  0.15,
+  0.05
+ ],
+ "calibration": {
+  "target_online": 0.452,
+  "target_entry": 0.27,
+  "reached_online": 0.4546,
+  "reached_entry": 0.2698,
+  "seeds": [
+   201,
+   202,
+   203,
+   204,
+   205
+  ]
+ }
+}

@@ -56,7 +56,7 @@ class Critic(torch.nn.Module):
 
 
 class Learner(TD3):
-    def __init__(self, width, gamma, tau, scale):
+    def __init__(self, width, gamma, tau, scale, actor_lr=1e-5, policy_every=0):
         self.actor, self.actor_target = Actor(width), Actor(width)
         self.critic, self.critic_target = Critic(width), Critic(width)
         last = self.actor.linears[-1]                 # start at x = 0.5
@@ -64,12 +64,12 @@ class Learner(TD3):
         last.bias.data.zero_()
         self.actor_target.load_state_dict(self.actor.state_dict())
         self.critic_target.load_state_dict(self.critic.state_dict())
-        self.actor_lr, self.critic_lr = 1e-5, 1e-3
+        self.actor_lr, self.critic_lr = actor_lr, 1e-3
         self.actor_optim = Adam(self.actor.parameters(), lr=self.actor_lr)
         self.critic_optim = Adam(self.critic.parameters(), lr=self.critic_lr)
         self.joint = self.share = True
         self.share_period, self.num_price, self.share_actor_dim, self.kappa = PERIOD, 0, 1, None
-        self.policy_delay, self.policy_freq, self.forget, self.writer = 0, 1, False, None
+        self.policy_delay, self.policy_freq, self.forget, self.writer = policy_every, 1, False, None
         self.gamma, self.critic_target_tau, self.share_actor_lr_scale = gamma, tau, scale
         self.critic_updates = self.update_time = 0
         self.last_metrics = {}
@@ -84,12 +84,13 @@ def observation(phase, pending, state_kind):
     return torch.tensor(values, dtype=torch.float32)
 
 
-def run(gamma, tau, scale, seed, state_kind, rounds=100, batch=32, log=None):
+def run(gamma, tau, scale, seed, state_kind, rounds=100, batch=32, log=None, actor_lr=1e-5, policy_every=0, payoff="linear"):
     torch.manual_seed(seed)
     import random
     random.seed(seed)
     width = 1 + (PENDING if state_kind == "markov" else 0)
-    learner = Learner(width, gamma, tau, scale)
+    learner = Learner(width, gamma, tau, scale, actor_lr, policy_every)
+    update_freq = 1 if policy_every else 25     # policy_every > 0: one actor update every that many critic updates (standard TD3)
     memory = JointMemory(10 * ROUND, 1)
     noise_slots = torch.zeros(10)
     empty = torch.zeros(1)
@@ -112,14 +113,17 @@ def run(gamma, tau, scale, seed, state_kind, rounds=100, batch=32, log=None):
             held = float((mean + noise_slots.sum()).clamp(-1, 1))
             recent_states.append(state)
             matured = due.popleft()                  # the decision taken 240 minutes ago pays now
-            reward = 300.0 * (matured + 1.0) / 2.0 - 200.0 * (held + 1.0) / 2.0
+            gain = 300.0 * (matured + 1.0) / 2.0
+            if payoff == "interior":                   # round 27 A1 continuous case: nothing beyond x = 1/3
+                gain = min(gain, 100.0)
+            reward = gain - 200.0 * (held + 1.0) / 2.0
         action = torch.tensor([[held]], dtype=torch.float32)
         if (step + 1) % PERIOD == 0:
             due.append(held)
         next_state = observation((step + 1) % PERIOD, due, state_kind)
         memory.push(state, empty, action, next_state, empty, reward, step, step + 1)
         if len(memory) >= batch:
-            learner.update_policy(batch, memory, learner.critic_updates, update_freq=25)
+            learner.update_policy(batch, memory, learner.critic_updates, update_freq=update_freq)
         if (step + 1) % ROUND == 0:
             states = torch.stack(list(recent_states))
             with torch.no_grad():
@@ -144,10 +148,14 @@ def main():
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--state", choices=["phase", "markov"], required=True)
     ap.add_argument("--rounds", type=int, default=100)
+    ap.add_argument("--actor_lr", type=float, default=1e-5)
+    ap.add_argument("--policy_every", type=int, default=0, help="0 = the delayed schedule used so far; 2 = standard TD3")
+    ap.add_argument("--payoff", choices=["linear", "interior"], default="linear")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(1)
-    history = run(a.gamma, a.tau, a.scale, a.seed, a.state, a.rounds, log=True)
+    history = run(a.gamma, a.tau, a.scale, a.seed, a.state, a.rounds, log=True, actor_lr=a.actor_lr,
+                  policy_every=a.policy_every, payoff=a.payoff)
     Path(a.out).write_text(json.dumps(dict(args=vars(a), history=history)))
 
 

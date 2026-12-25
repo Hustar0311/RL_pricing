@@ -4,7 +4,8 @@ Money is measured in STANDARD ORDERS (the base fare F of the demand-weighted mea
 passenger's price, s * p is the driver's pay per order, and both error scales beta are in the same unit.
 
   passenger: P_c = sigma((v - p - a rho_c^2) / beta_c),  rho_c = waiting requests / idle vehicles of the origin zone
-  driver:    P_p = sigma((w rho_p - b) / beta_p),        rho_p = min(waiting / vehicles, 1), the deciding driver counted
+  driver:    P_p = sigma((w rho_p + c_p - b) / beta_p),  rho_p = min(waiting / vehicles, 1), the deciding driver counted
+             c_p (--chen_constant, default 0) is the non-money preference for being online
   b_n = delta * vp_n * tau / F   (vp is a reservation income per vehicle-minute in the units of the pre-delta income
                                   signal, delta * vp is the matching take-home pay, tau the minutes of a standard order)
 
@@ -24,7 +25,7 @@ import numpy as np
 NORMAL_NODES = np.array([NormalDist().inv_cdf((i + 0.5) / 4000) for i in range(4000)])
 
 DEFAULTS = dict(chen_value_dist="common", chen_value=2.0, chen_value_mu=0.278, chen_value_sigma=0.451,
-                chen_wait=0.134, chen_beta_c=0.5, chen_beta_p=0.5, chen_inertia=False, chen_ratio_window=1,
+                chen_wait=0.134, chen_beta_c=0.5, chen_beta_p=0.5, chen_constant=0.0, chen_inertia=False, chen_ratio_window=1,
                 chen_standard_fare=None, chen_standard_minutes=None)
 
 
