@@ -1,0 +1,84 @@
+{
+ "status": "round 28c: c_p and the reservation scale lambda fitted to the current model's supply curve (seeds 301-305); supersedes v1. chen_standard_minutes is a calibrated supply scale, not a trip time",
+ "date": "2026-12-25",
+ "scenario": "round-25 market (supply_binding, S1 x M2, sd_v2e_w025_bdB, before_dispatch)",
+ "args": {
+  "behavior_model": "chen",
+  "chen_value_dist": "lognormal",
+  "chen_value_mu": 0.2545,
+  "chen_value_sigma": 0.451,
+  "chen_wait": 0.134,
+  "chen_constant": -0.02667,
+  "chen_ratio_window": 30,
+  "chen_standard_fare": 8.0,
+  "chen_standard_minutes": 0.17287,
+  "chen_inertia": false
+ },
+ "beta_points": {
+  "rational": {
+   "chen_beta_c": 0.0,
+   "chen_beta_p": 0.0
+  },
+  "both_mid": {
+   "chen_beta_c": 0.3391,
+   "chen_beta_p": 0.0318
+  },
+  "passenger_mid_only": {
+   "chen_beta_c": 0.3391,
+   "chen_beta_p": 0.0
+  },
+  "driver_mid_only": {
+   "chen_beta_c": 0.0,
+   "chen_beta_p": 0.0318
+  },
+  "passenger_high_driver_low": {
+   "chen_beta_c": 0.6781,
+   "chen_beta_p": 0.0159
+  },
+  "passenger_low_driver_high": {
+   "chen_beta_c": 0.1695,
+   "chen_beta_p": 0.0636
+  }
+ },
+ "beta_scale": {
+  "rule": "beta = k x sd; k = 0.25 / 0.5 / 1 (low / mid / high), symmetric = the same k on both sides",
+  "sd_valuation": 0.6781,
+  "sd_reservation": 0.0636
+ },
+ "price_bounds": [
+  0.5,
+  3.5
+ ],
+ "share_floor_candidates": [
+  0.15,
+  0.25,
+  0.3
+ ],
+ "calibration": {
+  "shares": [
+   0.15,
+   0.3,
+   0.55
+  ],
+  "target_online": [
+   0.304,
+   0.451,
+   0.643
+  ],
+  "reached_online": [
+   0.3004,
+   0.4612,
+   0.6262
+  ],
+  "target_entry": 0.2712,
+  "reached_entry": 0.2714,
+  "seeds": [
+   301,
+   302,
+   303,
+   304,
+   305
+  ]
+ },
+ "share_floor_main": 0.15
+}

@@ -34,14 +34,19 @@ PENDING = DELAY // PERIOD          # 8 decisions
 
 
 class Actor(torch.nn.Module):
-    def __init__(self, width):
+    def __init__(self, width, penalty=0.0):
         super().__init__()
+        self.penalty = penalty                # loss term penalty * mean(z^2) on the pre-tanh output (actor update only)
         self.linears = torch.nn.ModuleList([torch.nn.Linear(width, 128), torch.nn.Linear(128, 128), torch.nn.Linear(128, 1)])
 
     def forward(self, state, state2d, t):
         h = torch.relu(self.linears[0](state))
         h = torch.relu(self.linears[1](h))
-        return torch.tanh(self.linears[2](h))
+        z = self.linears[2](h)
+        if self.penalty and z.requires_grad:   # only the actor update runs the actor with gradients
+            value = z.detach()
+            z.register_hook(lambda g: g + 2.0 * self.penalty * value / value.numel())
+        return torch.tanh(z)
 
 
 class Critic(torch.nn.Module):
@@ -56,8 +61,8 @@ class Critic(torch.nn.Module):
 
 
 class Learner(TD3):
-    def __init__(self, width, gamma, tau, scale, actor_lr=1e-5, policy_every=0):
-        self.actor, self.actor_target = Actor(width), Actor(width)
+    def __init__(self, width, gamma, tau, scale, actor_lr=1e-5, policy_every=0, warmup_updates=0, penalty=0.0):
+        self.actor, self.actor_target = Actor(width, penalty), Actor(width)
         self.critic, self.critic_target = Critic(width), Critic(width)
         last = self.actor.linears[-1]                 # start at x = 0.5
         last.weight.data.zero_()
@@ -69,7 +74,7 @@ class Learner(TD3):
         self.critic_optim = Adam(self.critic.parameters(), lr=self.critic_lr)
         self.joint = self.share = True
         self.share_period, self.num_price, self.share_actor_dim, self.kappa = PERIOD, 0, 1, None
-        self.policy_delay, self.policy_freq, self.forget, self.writer = policy_every, 1, False, None
+        self.policy_delay, self.policy_freq, self.forget, self.writer = policy_every, max(warmup_updates, 1), False, None
         self.gamma, self.critic_target_tau, self.share_actor_lr_scale = gamma, tau, scale
         self.critic_updates = self.update_time = 0
         self.last_metrics = {}
@@ -84,12 +89,13 @@ def observation(phase, pending, state_kind):
     return torch.tensor(values, dtype=torch.float32)
 
 
-def run(gamma, tau, scale, seed, state_kind, rounds=100, batch=32, log=None, actor_lr=1e-5, policy_every=0, payoff="linear"):
+def run(gamma, tau, scale, seed, state_kind, rounds=100, batch=32, log=None, actor_lr=1e-5, policy_every=0, payoff="linear",
+        warmup_rounds=0, penalty=0.0):
     torch.manual_seed(seed)
     import random
     random.seed(seed)
     width = 1 + (PENDING if state_kind == "markov" else 0)
-    learner = Learner(width, gamma, tau, scale, actor_lr, policy_every)
+    learner = Learner(width, gamma, tau, scale, actor_lr, policy_every, warmup_rounds * ROUND, penalty)
     update_freq = 1 if policy_every else 25     # policy_every > 0: one actor update every that many critic updates (standard TD3)
     memory = JointMemory(10 * ROUND, 1)
     noise_slots = torch.zeros(10)
@@ -151,11 +157,13 @@ def main():
     ap.add_argument("--actor_lr", type=float, default=1e-5)
     ap.add_argument("--policy_every", type=int, default=0, help="0 = the delayed schedule used so far; 2 = standard TD3")
     ap.add_argument("--payoff", choices=["linear", "interior"], default="linear")
+    ap.add_argument("--warmup_rounds", type=int, default=0, help="rounds in which only the critic is updated")
+    ap.add_argument("--penalty", type=float, default=0.0, help="weight of mean(z^2) of the pre-tanh actor output")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     torch.set_num_threads(1)
     history = run(a.gamma, a.tau, a.scale, a.seed, a.state, a.rounds, log=True, actor_lr=a.actor_lr,
-                  policy_every=a.policy_every, payoff=a.payoff)
+                  policy_every=a.policy_every, payoff=a.payoff, warmup_rounds=a.warmup_rounds, penalty=a.penalty)
     Path(a.out).write_text(json.dumps(dict(args=vars(a), history=history)))
 
 
