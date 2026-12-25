@@ -11,6 +11,8 @@ import types
 
 import numpy as np
 
+import chen
+
 from economic_action import DELTA, EconomicAction
 from sim import Environment
 
@@ -72,7 +74,14 @@ def passenger_surplus_terms(env, rates_t, price, base_fare):
     M1: beta = alpha_p, M~ = D-bar.  M2: beta = b, M~ = D-bar / sigma(c / theta).  M0 is reported with the
     anchored (M2) form as a proxy only."""
     if getattr(env, "behavior_model", "calibrated") == "chen":
-        return np.full(env.num_zone, np.nan)   # not defined for the Chen model yet
+        if env.chen["chen_value_dist"] != "lognormal":
+            return np.full(env.num_zone, np.nan)   # only defined for the lognormal valuation
+        rho = chen.congestion(np.sum(env.pass_count, axis=(0, 2)), env.veh_count)
+        cost = np.atleast_1d(np.broadcast_to(price, (env.num_zone,)) + env.chen["chen_wait"] * rho ** 2)
+        value = np.array([chen.expected_surplus(float(c), env.chen["chen_value_mu"], env.chen["chen_value_sigma"],
+                                                env.chen["chen_beta_c"]) if np.isfinite(c) else 0.0 for c in cost])
+        market = rates_t / float(logistic(env.anchor_c / env.beta_passenger))
+        return (base_fare * market).sum(axis=1) * value
     theta = env.beta_passenger
     model = env.passenger_model if env.use_passenger_entry_br else "M0"
     congestion = np.sum(env.pass_count, axis=(0, 2)) / (env.veh_count + 1.0)

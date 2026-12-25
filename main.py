@@ -370,6 +370,7 @@ def get_arguments(argv):
             ('--chen_wait', float, 'congestion coefficient a in standard fares'),
             ('--chen_beta_c', float, 'passenger error scale'), ('--chen_beta_p', float, 'driver error scale'),
             ('--chen_constant', float, 'driver participation constant added to the net utility, in standard orders (default 0)'),
+            ('--chen_switch_cost', float, 'fixed switching cost h: +h when online, -h when offline (default 0; instead of --chen_inertia)'),
             ('--chen_ratio_window', int, 'minutes over which the driver order opportunity is averaged (1 = the current minute)'),
             ('--chen_standard_fare', float, 'F of a standard order (default: demand-weighted mean base fare of the training demand)'),
             ('--chen_standard_minutes', float, 'minutes tau of a standard order (default: demand-weighted mean trip time)')):
@@ -602,7 +603,9 @@ def get_arguments(argv):
     if args.behavior_model == 'chen':
         if args.chen_value_dist not in (None, 'common', 'lognormal'):
             parser.error('chen_value_dist must be common or lognormal')
-        for key in ('chen_beta_c', 'chen_beta_p', 'chen_wait'):
+        if args.chen_inertia and args.chen_switch_cost:
+            parser.error('use either chen_inertia or chen_switch_cost')
+        for key in ('chen_beta_c', 'chen_beta_p', 'chen_wait', 'chen_switch_cost'):
             if getattr(args, key) is not None and getattr(args, key) < 0:
                 parser.error(key + ' must be >= 0')
     if args.train_rng == 'isolated' and args.seed < 0:

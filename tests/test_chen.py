@@ -128,6 +128,35 @@ class InTheSimulator(unittest.TestCase):
         env.chen["chen_constant"] = 0.31
         self.assertEqual(env.driver_online_probability(1.0, True, 0), 1.0)
 
+    def test_switch_cost_matches_the_old_inertia_at_positive_error_and_is_defined_at_zero(self):
+        beta, kappa = 0.0318, 3.7
+        h = beta * kappa / 2.0
+        rates = np.full((180, 3, 3), 0.3)
+
+        def run(**kw):
+            np.random.seed(1)
+            env = env_for(driver_decision_period=30, driver_kappa_delta=kappa, **kw)
+            rec = ev.simulate(env, ev.StaticPolicy(3, 1.0, 0.4), rates, 1, ev.make_matcher(env.travel_time))
+            return [(r["profit"], r["active"], r["served"]) for r in rec]
+
+        for bp in (beta, 0.5):
+            self.assertEqual(run(chen_beta_p=bp, chen_inertia=True), run(chen_beta_p=bp, chen_switch_cost=bp * kappa / 2.0))
+        self.assertEqual(run(chen_beta_p=beta), run(chen_beta_p=beta, chen_switch_cost=0.0))
+        env = env_for(chen_beta_p=0.0, chen_switch_cost=h)
+        env.chen_history.clear()
+        env.chen_waiting, env.chen_vehicles = np.zeros(3), np.zeros(3)
+        env.chen["chen_constant"] = 0.3 - h / 2.0                       # b = 0.3, no order: U = -h / 2
+        self.assertEqual(env.driver_online_probability(1.0, True, 0), 1.0)
+        self.assertEqual(env.driver_online_probability(1.0, False, 0), 0.0)
+
+    def test_cached_lognormal_entry_equals_the_direct_average(self):
+        cfg = dict(CFG, chen_value_dist="lognormal", chen_value_mu=0.25, chen_value_sigma=0.451)
+        price, rho = np.array([1.0, 1.55, 2.0]), np.array([0.0, 0.5, 3.0])
+        values = np.exp(0.25 + 0.451 * chen.NORMAL_NODES)
+        cost = price + cfg["chen_wait"] * rho ** 2
+        np.testing.assert_array_equal(chen.entry_probability(price, rho, 0.34, cfg),
+                                      chen.probability(values[None, :] - cost[:, None], 0.34).mean(1))
+
 
 if __name__ == "__main__":
     unittest.main()

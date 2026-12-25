@@ -305,10 +305,18 @@ class Environment:
         pay = self.delta * self.compensation_multipliers[0, zone]     # share x price, in standard orders
         cfg = self.chen
         need = chen.reservation(driver_profile, self.delta, cfg["chen_standard_minutes"], cfg["chen_standard_fare"])
+        utility = pay * chen.opportunity(waiting, vehicles) + cfg["chen_constant"] - need
         offset = 0.0
         if cfg["chen_inertia"]:
             offset = 0.5 * self.kappa_delta if online else -0.5 * self.kappa_delta
-        return float(chen.probability(pay * chen.opportunity(waiting, vehicles) + cfg["chen_constant"] - need, cfg["chen_beta_p"], offset))
+        h = cfg["chen_switch_cost"]
+        if h:
+            h = h if online else -h
+            if cfg["chen_beta_p"] == 0:
+                utility = utility + h
+            else:
+                offset = h / cfg["chen_beta_p"]       # the same as h added to the utility, inside the logit
+        return float(chen.probability(utility, cfg["chen_beta_p"], offset))
 
     def driver_online_probability(self, driver_profile, currently_online=None, zone=None, counted=True):
         if self.behavior_model == "chen":
