@@ -33,7 +33,9 @@ from sim import Environment  # noqa: E402
 SEARCH_SEEDS = tuple(range(101, 117))
 EVAL_SEEDS = tuple(range(1001, 1101))
 EXTRA_SEEDS = tuple(range(1101, 1201))
-BEHAVIOURS = dict(rational="rational", both_mid="both_mid", passenger_mid="passenger_mid_only", driver_mid="driver_mid_only")
+BEHAVIOURS = dict(rational="rational", both_mid="both_mid", passenger_mid="passenger_mid_only", driver_mid="driver_mid_only",
+                  both_low="both_low", both_high="both_high", pass_high="passenger_high_driver_low",       # round 30 C
+                  driver_high="passenger_low_driver_high")
 PRICE_BOUNDS = {1: (1.0, 3.5), 2: (0.5, 3.5)}
 FLOOR, CEILING, DELTA = 0.15, 0.75, 0.75
 ITERATIONS = 8
@@ -50,11 +52,24 @@ OVERRIDE = {}           # --override: argument values applied on top of the pres
 PRESET = json.loads((ROOT / "configs" / "behavior_chen_v2.json").read_text())
 
 
-def load_market(folder):
+# symmetric low / high levels: the preset lists them only crosswise (round 30 C)
+for _name, _c, _p in (("both_low", "passenger_low_driver_high", "passenger_high_driver_low"),
+                      ("both_high", "passenger_high_driver_low", "passenger_low_driver_high")):
+    PRESET["beta_points"][_name] = dict(chen_beta_c=PRESET["beta_points"][_c]["chen_beta_c"],
+                                        chen_beta_p=PRESET["beta_points"][_p]["chen_beta_p"])
+
+
+def load_market(folder, market=None):
+    """market: scenario folder whose vp and demand replace those of the round-25 market (round 30)."""
     global MARKET
     import s1_market
     MARKET = s1_market.load(folder)
     MARKET["config"] = s1_market.config
+    if market:
+        for key, name in (("vp", "vp"), ("train_rates", "dd_train"), ("test_rates", "dd_test")):
+            array = np.load(Path(market) / (name + ".npy"))
+            assert array.shape == np.asarray(MARKET[key]).shape, (name, array.shape)
+            MARKET[key] = array
 
 
 def switch_cost():
@@ -278,7 +293,7 @@ def constant(pool, folder, task):
         return
     ch, known = changes(b, inertia), {}
     lo, hi = PRICE_BOUNDS[sides]
-    p, s = CONSTANT_START[(sides, b)]
+    p, s = CONSTANT_START.get((sides, b), CONSTANT_START[(sides, "both_mid")])
     dp, ds = 0.2, 0.05
 
     def plan(p, s):
@@ -350,9 +365,9 @@ def evaluate_day(job):
 
 
 def chosen(folder, b, sides, inertia, H):
-    """Of the two starts, the one with the higher profit of its final plan on the search seeds."""
-    found = {s: json.loads((folder / "search" / "{}_{}_{}_{}_{}.json".format(b, sides, int(inertia), H, s)).read_text())
-             for s in ("constant", "low")}
+    """Of the starts that were searched, the one with the higher profit of its final plan on the search seeds."""
+    paths = {s: folder / "search" / "{}_{}_{}_{}_{}.json".format(b, sides, int(inertia), H, s) for s in ("constant", "low")}
+    found = {s: json.loads(p.read_text()) for s, p in paths.items() if p.exists()}
     name = max(found, key=lambda s: found[s]["search_profit"])
     return name, found
 
@@ -365,7 +380,7 @@ def evaluate(pool, folder, task, extra=False):
     data = json.loads(path.read_text()) if path.exists() else {}
     plans = dict(constant=start_theta(folder, b, sides, inertia, "constant"))
     for H in (30, 60, 120, 240):
-        if (folder / "search" / "{}_{}_{}_{}_low.json".format(b, sides, int(inertia), H)).exists():
+        if any((folder / "search").glob("{}_{}_{}_{}_*.json".format(b, sides, int(inertia), H))):
             name, found = chosen(folder, b, sides, inertia, H)
             plans["H{}".format(H)] = found[name]["final"]
     if (b, sides, inertia) == ("rational", 2, False) and (folder / "joint.json").exists():
@@ -457,12 +472,13 @@ def main():
     ap.add_argument("--budget", type=float, default=1400, help="seconds after which no new search iteration starts")
     ap.add_argument("--extra", action="store_true", help="evaluate: add seeds 1101-1200")
     ap.add_argument("--override", default="{}", help="JSON of argument values applied on top of the preset")
+    ap.add_argument("--market", default="", help="scenario folder replacing vp and demand (round 30)")
     a = ap.parse_args()
     OVERRIDE.update(json.loads(a.override))
     folder = Path(a.dir).resolve()
     for sub in ("constant", "search", "eval", "scratch"):
         (folder / sub).mkdir(parents=True, exist_ok=True)
-    load_market(folder / "scratch" / "{}_{}".format(a.part, abs(hash(a.tasks)) % 10 ** 8))
+    load_market(folder / "scratch" / "{}_{}".format(a.part, abs(hash(a.tasks)) % 10 ** 8), a.market or None)
     deadline = time.time() + a.budget
     tasks = [t for t in a.tasks.split(",") if t]
     with Pool(a.workers) as pool:
