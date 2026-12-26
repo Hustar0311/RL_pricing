@@ -39,6 +39,7 @@ BEHAVIOURS = dict(rational="rational", both_mid="both_mid", passenger_mid="passe
 PRICE_BOUNDS = {1: (1.0, 3.5), 2: (0.5, 3.5)}
 FLOOR, CEILING, DELTA = 0.15, 0.75, 0.75
 ITERATIONS = 8
+HORIZONS = (10, 30, 60, 120, 240)          # minutes a plan is scored over (10: round 31)
 CANDIDATES = {
     2: [(0, 0), (-.15, 0), (.15, 0), (-.30, 0), (.30, 0), (0, -.05), (0, .05), (0, -.10), (0, .10),
         (-.15, -.05), (-.15, .05), (.15, -.05), (.15, .05)],
@@ -372,19 +373,25 @@ def chosen(folder, b, sides, inertia, H):
     return name, found
 
 
-def evaluate(pool, folder, task, extra=False):
-    """task behaviour:sides:inertia -> constant, H = 30 and H = 240 plans (and H = 60, 120 when searched) on 100 seeds."""
-    b, sides, inertia = task.split(":")
-    sides, inertia = int(sides), bool(int(inertia))
-    path = folder / "eval" / "{}_{}_{}.json".format(b, sides, int(inertia))
-    data = json.loads(path.read_text()) if path.exists() else {}
+def plans_of(folder, b, sides, inertia):
+    """The plans to evaluate: the all-day constant and, for every horizon that was searched, the chosen result."""
     plans = dict(constant=start_theta(folder, b, sides, inertia, "constant"))
-    for H in (30, 60, 120, 240):
+    for H in HORIZONS:
         if any((folder / "search").glob("{}_{}_{}_{}_*.json".format(b, sides, int(inertia), H))):
             name, found = chosen(folder, b, sides, inertia, H)
             plans["H{}".format(H)] = found[name]["final"]
     if (b, sides, inertia) == ("rational", 2, False) and (folder / "joint.json").exists():
         plans["joint"] = json.loads((folder / "joint.json").read_text())["theta"]
+    return plans
+
+
+def evaluate(pool, folder, task, extra=False):
+    """task behaviour:sides:inertia -> constant and the plan of every searched horizon on 100 seeds."""
+    b, sides, inertia = task.split(":")
+    sides, inertia = int(sides), bool(int(inertia))
+    path = folder / "eval" / "{}_{}_{}.json".format(b, sides, int(inertia))
+    data = json.loads(path.read_text()) if path.exists() else {}
+    plans = plans_of(folder, b, sides, inertia)
     seeds = EVAL_SEEDS + (EXTRA_SEEDS if extra else ())
     ch = changes(b, inertia)
     for name, theta in plans.items():

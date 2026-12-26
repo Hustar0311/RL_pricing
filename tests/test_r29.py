@@ -1,7 +1,10 @@
 """Round 29: the fork engine reproduces the trajectory it was taken from."""
+import json
 import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -38,6 +41,25 @@ class Fork(unittest.TestCase):
         env2, rs2, _ = r29.clone(saved[0], saved[1])
         np.random.set_state(saved[2])
         self.assertEqual(rest, [r29.minute(env2, rs2, matcher, rates[t], 1.2, 0.4) for t in range(100, 200)])
+
+
+class Plans(unittest.TestCase):
+    def test_horizon_10_is_added_and_older_plans_are_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "constant").mkdir()
+            (folder / "search").mkdir()
+            (folder / "constant" / "rational_2_0.json").write_text(json.dumps(dict(price=1.2, share=0.3)))
+            for H in (30, 240):
+                (folder / "search" / "rational_2_0_{}_constant.json".format(H)).write_text(
+                    json.dumps(dict(search_profit=1.0, final=[[H] * 4, [0.3] * 4])))
+            before = r29.plans_of(folder, "rational", 2, False)
+            self.assertEqual(list(before), ["constant", "H30", "H240"])
+            (folder / "search" / "rational_2_0_10_constant.json").write_text(
+                json.dumps(dict(search_profit=1.0, final=[[10] * 4, [0.3] * 4])))
+            after = r29.plans_of(folder, "rational", 2, False)
+            self.assertEqual(list(after), ["constant", "H10", "H30", "H240"])
+            self.assertEqual({k: after[k] for k in before}, before)
 
 
 if __name__ == "__main__":
