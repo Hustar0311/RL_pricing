@@ -61,16 +61,20 @@ for _name, _c, _p in (("both_low", "passenger_low_driver_high", "passenger_high_
 
 
 def load_market(folder, market=None):
-    """market: scenario folder whose vp and demand replace those of the round-25 market (round 30)."""
+    """market: scenario folder whose vp and demand replace those of the round-25 market (round 30); if it has its own
+    distance / time matrices (round 32: larger grids) they replace those too."""
     global MARKET
     import s1_market
     MARKET = s1_market.load(folder)
     MARKET["config"] = s1_market.config
     if market:
-        for key, name in (("vp", "vp"), ("train_rates", "dd_train"), ("test_rates", "dd_test")):
-            array = np.load(Path(market) / (name + ".npy"))
-            assert array.shape == np.asarray(MARKET[key]).shape, (name, array.shape)
-            MARKET[key] = array
+        for key, name in (("vp", "vp"), ("train_rates", "dd_train"), ("test_rates", "dd_test"), ("td", "td"), ("tt", "tt")):
+            if (Path(market) / (name + ".npy")).exists():
+                MARKET[key] = np.load(Path(market) / (name + ".npy"))
+        zones = MARKET["td"].shape[0]
+        for key in ("td", "tt", "train_rates", "test_rates"):
+            assert MARKET[key].shape[-2:] == (zones, zones), (key, MARKET[key].shape)
+        MARKET["args"].num_zone = zones
 
 
 def switch_cost():
@@ -292,7 +296,8 @@ def constant(pool, folder, task):
     path = folder / "constant" / "{}_{}_{}.json".format(b, sides, int(inertia))
     if path.exists():
         return
-    ch, known = changes(b, inertia), {}
+    saved = folder / "scratch" / "known_{}_{}_{}.json".format(b, sides, int(inertia))   # resume (round 32: large grids)
+    ch, known = changes(b, inertia), json.loads(saved.read_text()) if saved.exists() else {}
     lo, hi = PRICE_BOUNDS[sides]
     p, s = CONSTANT_START.get((sides, b), CONSTANT_START[(sides, "both_mid")])
     dp, ds = 0.2, 0.05
@@ -307,6 +312,7 @@ def constant(pool, folder, task):
                          for i in (-1, 0, 1) for j in ((-1, 0, 1) if sides == 2 else (0,))},
                         key=lambda x: (x[0], x[1] or 0))
         values = mean_profits(pool, ch, [plan(*x) for x in points], known)
+        saved.write_text(json.dumps(known))
         best = max(zip(values, range(len(points))))[1]
         here = mean_profits(pool, ch, [plan(p, s)], known)[0]
         if values[best] > here + 1e-9:
@@ -479,8 +485,12 @@ def main():
     ap.add_argument("--budget", type=float, default=1400, help="seconds after which no new search iteration starts")
     ap.add_argument("--extra", action="store_true", help="evaluate: add seeds 1101-1200")
     ap.add_argument("--override", default="{}", help="JSON of argument values applied on top of the preset")
+    ap.add_argument("--seeds", type=int, default=0, help="number of search seeds from 101 (0 = 16, round 32 uses 8 on large grids)")
     ap.add_argument("--market", default="", help="scenario folder replacing vp and demand (round 30)")
     a = ap.parse_args()
+    if a.seeds:
+        global SEARCH_SEEDS
+        SEARCH_SEEDS = tuple(range(101, 101 + a.seeds))
     OVERRIDE.update(json.loads(a.override))
     folder = Path(a.dir).resolve()
     for sub in ("constant", "search", "eval", "scratch"):
