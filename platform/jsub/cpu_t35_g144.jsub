@@ -1,0 +1,26 @@
+#!/bin/bash
+#JSUB -J cpu_t35_g144
+#JSUB -q common
+#JSUB -n 32
+#JSUB -R "span[hosts=1]"
+#JSUB -o cpu_t35_g144.%J.out
+#JSUB -e cpu_t35_g144.%J.err
+# Round 35: the 144-zone grid, two-sided and one-sided (platform/plans/R35_PLAN.md).  Own workspace ~/rlp/r35; resumable.
+export R="$HOME/rlp/r35"
+source "$HOME/rlp/miniconda3/bin/activate" rlp
+export PYTHONNOUSERSITE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TMPDIR="$R/tmp" TEMP="$R/tmp" TMP="$R/tmp"
+mkdir -p "$R/tmp" "$R/logs" "$R/artifacts/v2_runs/r35"
+cd "$R/RL_pricing_modified"
+[ -f "$R/scenarios/r32_g144/dd_train.npy" ] || python tools/r32.py --part build || exit 1
+(cd "$R" && sha256sum -c r32_g144.sha256) || exit 1
+python platform/r35_check.py || exit 1        # one day of the 144-zone market, to compare with the workstation
+pids=()
+for name in g144 g144_1; do
+  timeout 4h python -u tools/r35.py --part cond --name $name --workers 20 --budget 1000000 > "$R/logs/$name.log" 2>&1 &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null; exit 3' TERM
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+for name in g144 g144_1; do tail -2 "$R/logs/$name.log"; done
+echo "job exit $rc"; exit $rc
