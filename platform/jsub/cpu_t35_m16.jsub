@@ -1,0 +1,24 @@
+#!/bin/bash
+#JSUB -J cpu_t35_m16
+#JSUB -q common
+#JSUB -n 32
+#JSUB -R "span[hosts=1]"
+#JSUB -o cpu_t35_m16.%J.out
+#JSUB -e cpu_t35_m16.%J.err
+# Round 35: the five 16-zone conditions m1, m2, m3, w10, w60 (platform/plans/R35_PLAN.md).  Workspace ~/rlp/r35; resumable.
+export R="$HOME/rlp/r35"
+source "$HOME/rlp/miniconda3/bin/activate" rlp
+export PYTHONNOUSERSITE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TMPDIR="$R/tmp" TEMP="$R/tmp" TMP="$R/tmp"
+mkdir -p "$R/tmp" "$R/logs" "$R/artifacts/v2_runs/r35"
+(cd "$R" && sha256sum -c r30.sha256) || exit 1
+cd "$R/RL_pricing_modified"
+pids=()
+for name in m1 m2 m3 w10 w60; do
+  timeout 225m python -u tools/r35.py --part cond --name $name --workers 7 --budget 1000000 > "$R/logs/$name.log" 2>&1 &
+  pids+=($!)
+done
+trap 'kill -TERM "${pids[@]}" 2>/dev/null; exit 3' TERM
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+for name in m1 m2 m3 w10 w60; do tail -1 "$R/logs/$name.log"; done
+echo "job exit $rc"; exit $rc
