@@ -106,7 +106,10 @@ class Environment:
         phase_rng = np.random.default_rng(phase_seed)
         order = phase_rng.permutation(len(self.veh_profiles))
         self.driver_phase = np.zeros(len(self.veh_profiles), dtype=int)
-        self.driver_phase[order] = np.arange(len(order)) % self.driver_decision_period
+        if getattr(config, "driver_phase_spread", False):     # round 36: phases evenly over the whole period
+            self.driver_phase[order] = np.arange(len(order)) * self.driver_decision_period // max(len(order), 1)
+        else:                                                  # default: fills phases 0..n-1 when n < period
+            self.driver_phase[order] = np.arange(len(order)) % self.driver_decision_period
         # state-dependent online decision (default off = V1/V2 behaviour):  stay online with
         # sigma(V/theta + kappa_on), go online with sigma(V/theta + kappa_off); an offline driver
         # re-enters at the zone where it left.  kappa_on/off = kappa_mean +- kappa_delta/2.
