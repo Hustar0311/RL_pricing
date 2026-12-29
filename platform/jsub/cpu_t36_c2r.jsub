@@ -1,0 +1,22 @@
+#!/bin/bash
+#JSUB -J cpu_t36_c2r
+#JSUB -q common
+#JSUB -n 16
+#JSUB -R "span[hosts=1]"
+#JSUB -o cpu_t36_c2r.%J.out
+#JSUB -e cpu_t36_c2r.%J.err
+# Round 36, rerun of the one C process that died at start-up (C2 rational).  Workspace ~/rlp/r36; resumable.
+export R="$HOME/rlp/r36"
+source "$HOME/rlp/miniconda3/bin/activate" rlp
+export PYTHONNOUSERSITE=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 TMPDIR="$R/tmp" TEMP="$R/tmp" TMP="$R/tmp"
+mkdir -p "$R/tmp" "$R/logs" "$R/artifacts/v2_runs/r36"
+(cd "$R" && sha256sum --quiet -c inputs.sha256) || exit 1
+cd "$R/RL_pricing_modified"
+python -u platform/r36_check.py "$R/tmp/check_c2r" || exit 1
+pids=()
+timeout 150m python -u tools/r36.py --part run --cond C2 --behaviour rational --workers 16 --budget 1000000 > "$R/logs/C2_rational.log" 2>&1 &
+pids+=($!)
+trap 'kill -TERM "${pids[@]}" 2>/dev/null; exit 3' TERM
+rc=0
+for p in "${pids[@]}"; do wait "$p" || rc=1; done
+echo "job exit $rc"; exit $rc
