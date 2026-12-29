@@ -3,7 +3,8 @@
 corrected 60-minute condition.  Method, criteria and seeds: artifacts/v2_runs/r36/R36_PLAN.md.  Every part is resumable.
 
   --part a0                                   scoring noise of the round-35 forward plan (8 new seeds)
-  --part known                                the search step on known answers
+  --part known                                the search step on known answers (round-33 tests; the two-period model is a diagnostic)
+  --part gate                                 the two-dimensional gate of the supplement
   --part run --cond A|B|C1|C2 --behaviour rational|both_mid     searches, D_day, self-check and evaluation of one condition"""
 import argparse
 import json
@@ -33,7 +34,9 @@ CONDS = dict(
     B=dict(market=None, window=30, replace=30, rule="pooled", short=(1, 2), forward=(), dday=(1, 2)),
     C1=dict(market=None, window=60, replace=30, rule="single", short=(1, 2), forward=(), dday=()),
     C2=dict(market=None, window=60, replace=60, rule="pooled", short=(1, 2), forward=(), dday=(1,)))
-ITERATIONS = dict(short=12, forward=8)
+ITERATIONS = dict(short=12, forward=12)
+SEARCH_DAYS = 32          # per search iteration: the first 16 seeds fork at the whole hours, the last 16 at the half hours
+DDAY_GROUPS, DDAY_DAYS = 8, 8                                  # steps 1 and 2: plan i uses day group i % 8
 EVAL_BASE = dict(A=30001, B=31001, C1=32001, C2=33001)
 EVAL_DAYS = 600
 # every search and every D_day repeat gets its own seed block
@@ -46,9 +49,23 @@ SELF_SEEDS = tuple(range(10700, 10732))
 
 
 def search_seeds(cond, b, kind, rep):
-    n = SEARCHES.index((cond, b, kind, rep))
-    assert len(SEARCHES) * 16 <= 500                                 # stays below the constant-search block at 10500
-    return tuple(range(10000 + 16 * n, 10016 + 16 * n))
+    first = 12000 + SEARCH_DAYS * SEARCHES.index((cond, b, kind, rep))
+    return tuple(range(first, first + SEARCH_DAYS))
+
+
+def search_starts(n):
+    """Starts of seed number n of one iteration."""
+    return STARTS[0::2] if n < SEARCH_DAYS // 2 else STARTS[1::2]
+
+
+def seed_statistics(results):
+    """results of the SEARCH_DAYS forks in seed order -> (mean [periods, candidates], standard error with the two halves of
+    the seeds, which fork at different starts, as strata)."""
+    half = SEARCH_DAYS // 2
+    parts = [by_period(np.stack([r[0] for r in results[i * half:(i + 1) * half]]), search_starts(i * half)) for i in (0, 1)]
+    mean = (parts[0].mean(0) + parts[1].mean(0)) / 2
+    se = np.sqrt(sum(p.var(0, ddof=1) / half for p in parts)) / 2
+    return mean, se
 
 
 # ---------------------------------------------------------------- fork
@@ -133,10 +150,9 @@ def search(pool, out, cond, b, kind, rep, constant, deadline):
             return False
         t0 = time.time()
         cands = r29.candidates_of(theta, 2)
-        results = pool.map(fork, [dict(seed=s, it=len(its) + 1, b=b, H=H, replace=c["replace"], starts=STARTS, theta=theta,
-                                       candidates=cands) for s in seeds], chunksize=1)
-        seed_means = by_period(np.stack([r[0] for r in results]), STARTS)
-        mean, se = seed_means.mean(0), seed_means.std(0, ddof=1) / math.sqrt(len(seeds))
+        results = pool.map(fork, [dict(seed=s, it=len(its) + 1, b=b, H=H, replace=c["replace"], starts=search_starts(n),
+                                       theta=theta, candidates=cands) for n, s in enumerate(seeds)], chunksize=1)
+        mean, se = seed_statistics(results)
         record = dict(before=theta, candidates=cands, mean=mean.tolist(), se=se.tolist())
         if c["rule"] == "pooled":
             steps, record["coef"] = pooled_step([(r["candidates"], r["mean"]) for r in its] + [(cands, mean)], theta)
@@ -154,7 +170,7 @@ def search(pool, out, cond, b, kind, rep, constant, deadline):
 
 
 def dday_first(n):
-    """Seed block of one D_day repeat: +0..7 step 1, +10..17 step 2, +100..399 confirmation."""
+    """Seed block of one D_day repeat: +0..63 step 1, +64..127 step 2, +128..427 confirmation."""
     return 40000 + 1000 * n
 
 
@@ -164,6 +180,26 @@ def profits(pool, b, plans, seeds, warm):
     jobs = [dict(kind="single", b=b, sides=2, seed=s, spec=dict(theta=t), warm=warm) for t in plans for s in seeds]
     values = [r["profit"] for r in pool.map(r34.day_job, jobs, chunksize=1)]
     return np.array(values).reshape(len(plans), len(seeds))
+
+
+def day_jobs(plans, days):
+    """[(plan number or -1 for the all-day plan, day)]: plan i on its day group, the all-day plan on all days."""
+    groups = [list(days[g * DDAY_DAYS:(g + 1) * DDAY_DAYS]) for g in range(DDAY_GROUPS)]
+    return [(-1, d) for d in days] + [(i, d) for i in range(len(plans)) for d in groups[i % DDAY_GROUPS]]
+
+
+def paired_differences(pool, b, plans, days, constant):
+    """Per plan the mean over its days of (profit - profit of the all-day plan on the same day)."""
+    todo = day_jobs(plans, days)
+    values = [r["profit"] for r in pool.map(r34.day_job, [dict(kind="single", b=b, sides=2, seed=d, warm=constant,
+                                                              spec=dict(theta=constant if i < 0 else plans[i]))
+                                                         for i, d in todo], chunksize=1)]
+    base = {d: v for (i, d), v in zip(todo, values) if i < 0}
+    total = np.zeros(len(plans))
+    for (i, d), v in zip(todo, values):
+        if i >= 0:
+            total[i] += v - base[d]
+    return total / DDAY_DAYS
 
 
 def design(plans, centre, adjacent=False):
@@ -202,7 +238,7 @@ def held_out(plans, y, centre):
     for name, adjacent in (("additive", False), ("adjacent", True)):
         X, error = design(plans, centre, adjacent), np.zeros(len(y))
         for f in range(8):
-            test = np.arange(len(y)) % 8 == f
+            test = (np.arange(len(y)) // DDAY_GROUPS) % 8 == f        # a fold mixes the day groups
             coef = np.linalg.lstsq(X[~test], y[~test], rcond=None)[0]
             error[test] = X[test] @ coef - y[test]
         out[name] = float(np.sqrt((error ** 2).mean()))
@@ -215,7 +251,7 @@ def dday(pool, out, cond, b, rep, constant, forward, deadline):
     n = DDAYS.index((cond, b, rep))
     first = dday_first(n)
     centre, half = constant, (0.25, 0.08)
-    for step, count, offset in (("step1", 128, 0), ("step2", 256, 10)):
+    for step, count, offset in (("step1", 128, 0), ("step2", 256, 64)):
         if step not in data:
             if time.time() > deadline:
                 return False
@@ -225,9 +261,8 @@ def dday(pool, out, cond, b, rep, constant, forward, deadline):
             plans = np.asarray(centre)[None] + rng.uniform(-1, 1, (count, 2, 4)) * np.array(half)[None, :, None]
             plans[:, 0] = np.clip(plans[:, 0], *r29.PRICE_BOUNDS[2])
             plans[:, 1] = np.clip(plans[:, 1], r29.FLOOR, r29.CEILING)
-            seeds = range(first + offset, first + offset + 8)
-            values = profits(pool, b, plans.tolist() + [constant], seeds, constant)
-            y = (values[:-1] - values[-1]).mean(1)
+            y = paired_differences(pool, b, plans.tolist(), range(first + offset, first + offset + DDAY_GROUPS * DDAY_DAYS),
+                                   constant)
             data[step] = dict(centre=centre, half=half, plans=plans.tolist(), y=y.tolist(),
                               maximum=surface_maximum(plans, y, centre, half), held_out=held_out(plans, y, centre))
             path.write_text(json.dumps(data))
@@ -237,7 +272,7 @@ def dday(pool, out, cond, b, rep, constant, forward, deadline):
             return False
         names = ["constant", "step1", "step2", "forward"]
         plans = [constant, data["step1"]["maximum"], data["step2"]["maximum"], forward]
-        values = profits(pool, b, plans, range(first + 100, first + 400), constant)
+        values = profits(pool, b, plans, range(first + 128, first + 428), constant)
         means = values.mean(1)
         data["confirm"] = {n_: dict(theta=t, mean=float(m)) for n_, t, m in zip(names, plans, means)}
         data["chosen"] = names[int(np.argmax(means))]
@@ -471,6 +506,44 @@ def known_two_period():
     return out
 
 
+GATE = dict(rational=((1.35, 0.306), 39150.0), both_mid=((1.6, 0.263), 49310.0))    # (p0, s0), all-day profit
+
+
+def gate_score(p, s, p0, s0):
+    x, y = (p - p0) / 0.25, (s - s0) / 0.08
+    return -(850 * x ** 2 + 330 * y ** 2 + 250 * x * y) / 12
+
+
+def known_2d(repeats=100):
+    """The second gate: a smooth two-dimensional surface shaped like the real market, the three starts of A2, 12 rounds,
+    candidate standard error 60."""
+    out = []
+    for n, (name, ((p0, s0), constant)) in enumerate(GATE.items()):
+        value = lambda p, s: gate_score(p, s, p0, s0)
+        day_loss = lambda theta: float(-12 * sum(value(p, s) for p, s in zip(*theta)))
+        for rep in (1, 2, 3):
+            theta = start_theta([[p0] * 4, [s0] * 4], rep)
+            exact = day_loss(path_of(value, theta, ITERATIONS["forward"], "pooled"))
+            rng = np.random.default_rng([36, 2, n, rep])
+            row = dict(case=name, start=rep, noise_free_loss=exact, limit_noise_free=10.0, limit_noisy=0.005 * constant)
+            for rule in ("pooled", "single"):
+                losses = [day_loss(path_of(value, theta, ITERATIONS["forward"], rule, (60.0, rng))) for _ in range(repeats)]
+                row[rule + "_noisy_loss"] = float(np.mean(losses))
+            row["passed"] = row["noise_free_loss"] <= 10 and row["pooled_noisy_loss"] <= row["limit_noisy"]
+            out.append(row)
+    return out
+
+
+def gate(a, folder):
+    rows = known_2d()
+    (folder / "gate2d.json").write_text(json.dumps(dict(rows=rows, passed=all(r["passed"] for r in rows)), indent=1))
+    for r in rows:
+        print(r["case"], "start", r["start"], "noise-free", round(r["noise_free_loss"], 2), "noisy new",
+              round(r["pooled_noisy_loss"], 1), "old rule", round(r["single_noisy_loss"], 1), "limit", round(r["limit_noisy"]),
+              "pass" if r["passed"] else "FAIL", flush=True)
+    print("passed", all(r["passed"] for r in rows))
+
+
 def known(a, folder):
     noise = json.loads((folder / "a0.json").read_text())
     sd = float(np.median([v["se_96_forks"] for k, v in noise.items() if k.endswith("forward")]))
@@ -491,7 +564,7 @@ def known(a, folder):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", required=True, choices=["a0", "known", "run"])
+    ap.add_argument("--part", required=True, choices=["a0", "known", "gate", "run"])
     ap.add_argument("--cond", choices=list(CONDS))
     ap.add_argument("--behaviour", choices=list(BEHAVIOURS))
     ap.add_argument("--dir", default=str(RUNS / "r36"))
@@ -500,7 +573,7 @@ def main():
     a = ap.parse_args()
     folder = Path(a.dir).resolve()
     (folder / "scratch").mkdir(parents=True, exist_ok=True)
-    dict(a0=a0, known=known, run=run)[a.part](a, folder)
+    dict(a0=a0, known=known, gate=gate, run=run)[a.part](a, folder)
 
 
 if __name__ == "__main__":

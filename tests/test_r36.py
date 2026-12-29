@@ -50,12 +50,37 @@ class Round36Test(unittest.TestCase):
 
     def test_seed_blocks_do_not_overlap(self):
         blocks = [r36.search_seeds(*s) for s in r36.SEARCHES]
-        blocks += [tuple(range(r36.dday_first(n), r36.dday_first(n) + 400)) for n in range(len(r36.DDAYS))]
+        blocks += [tuple(range(r36.dday_first(n), r36.dday_first(n) + 428)) for n in range(len(r36.DDAYS))]
         blocks += [tuple(range(v, v + r36.EVAL_DAYS)) for v in r36.EVAL_BASE.values()]
         blocks += [r36.C2_CONSTANT_SEEDS, r36.NOISE_SEEDS, r36.SELF_SEEDS]
         seeds = [s for block in blocks for s in block]
         self.assertEqual(len(seeds), len(set(seeds)))
         self.assertGreater(min(seeds), 9200)
+
+    def test_start_allocation_covers_every_half_hour_once_per_half_of_the_seeds(self):
+        starts = [r36.search_starts(n) for n in range(r36.SEARCH_DAYS)]
+        self.assertEqual(sorted(starts[0] + starts[-1]), list(r36.STARTS))
+        self.assertTrue(all(t % 60 == 0 for t in starts[15]) and all(t % 60 == 30 for t in starts[16]))
+        for part in (starts[0], starts[-1]):
+            self.assertEqual(np.bincount([t // 360 for t in part]).tolist(), [6, 6, 6, 6])
+        results = [(np.full((24, 13), float(n)), None) for n in range(32)]
+        mean, se = r36.seed_statistics(results)
+        np.testing.assert_allclose(mean, 15.5)
+        np.testing.assert_allclose(se, np.sqrt(2 * np.var(np.arange(16), ddof=1) / 16) / 2)
+
+    def test_day_profit_plan_pairs_each_day_with_the_all_day_plan(self):
+        days = range(500, 564)
+        jobs = r36.day_jobs([None] * 128, days)
+        self.assertEqual([d for i, d in jobs if i == -1], list(days))
+        self.assertEqual(len(jobs), 64 + 128 * 8)
+        self.assertEqual([d for i, d in jobs if i == 9], list(range(508, 516)))
+
+        class Pool:
+            def map(self, fn, jobs, chunksize=1):
+                return [dict(profit=job["seed"] + (0 if job["spec"]["theta"] == "c" else job["spec"]["theta"])) for job in jobs]
+
+        y = r36.paired_differences(Pool(), "rational", [3, -5], days, "c")     # the day effect cancels
+        np.testing.assert_allclose(y, [3, -5])
 
 
 if __name__ == "__main__":
